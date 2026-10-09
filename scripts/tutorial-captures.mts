@@ -9,6 +9,7 @@ import { guides } from '../src/tutorials.js';
 
 // Isolated, real HTTP API + real UI. Nothing reads or modifies the pilot/production DB.
 const store = new Store(':memory:', true);
+if (process.argv.includes('--location-only')) store.run('INSERT INTO houses VALUES (?,?,?,?)', '12', 'Casa 12', -34.9278, -58.6073);
 const app = createApp(store, { demo: true });
 app.use(express.static(resolve('dist')));
 app.get('/{*path}', (_req, res) => res.sendFile(resolve('dist/index.html')));
@@ -27,6 +28,7 @@ try {
   const page = await context.newPage(); page.on('pageerror', e => errors.push(e.message));
   async function shot(name: string, target: Page = page) {
     if (process.argv.includes('--mapping-only') && !['casas', 'mapa', 'guardar-casa'].includes(name)) return;
+    if (process.argv.includes('--location-only') && !['seguimiento', 'incidente'].includes(name)) return;
     await target.evaluate(() => document.fonts.ready);
     await target.screenshot({ path: resolve(out, `${name}.png`), animations: 'disabled' }); captured.push(name);
   }
@@ -53,7 +55,11 @@ try {
     await page.getByRole('dialog').getByLabel('Seguir ubicación', { exact: false }).check(); await shot('gps');
     await page.getByRole('button', { name: 'Confirmar pánico · prueba' }).click();
     await page.getByRole('heading', { name: 'Pánico comunitario', exact: true }).waitFor();
-    await page.getByRole('button', { name: 'Dejar de compartir' }).waitFor(); await shot('seguimiento');
+    await page.getByRole('button', { name: 'Dejar de compartir' }).waitFor();
+    await page.locator('.person-location-pin').waitFor();
+    await page.locator('.incident-location-map .leaflet-tile-loaded').first().waitFor({ timeout: 15000 });
+    await page.locator('.incident-location-map .leaflet-tile').evaluateAll(images => Promise.all(images.map(image => (image as HTMLImageElement).decode())));
+    await page.getByRole('region', { name: 'Mapa de ubicación del aviso' }).scrollIntoViewIfNeeded(); await shot('seguimiento');
     await page.getByRole('button', { name: 'Dejar de compartir' }).click();
     await page.getByText('La sesión de ubicación terminó', { exact: false }).waitFor(); await shot('incidente');
     await page.getByRole('dialog').getByRole('button', { name: 'Cerrar', exact: true }).click();

@@ -102,6 +102,19 @@
 .picker-map-wrapper { margin: 16px 0; width: 100%; min-width: 0; }
 .picker-map { height: 360px; min-height: 360px; max-height: 360px; width: 100%; max-width: 100%; overflow: hidden; contain: layout paint; border-radius: 12px; border: 1px solid #dbe3d1; z-index: 0; }
 .picker-map.picking { cursor: crosshair; }
+.incident-map-wrapper { min-width: 0; margin-top: 12px; }
+.incident-location-map { height: 270px; min-height: 270px; max-height: 270px; width: 100%; overflow: hidden; contain: layout paint; border-radius: 12px; border: 1px solid #dbe3d1; z-index: 0; }
+.house-pin.incident-house-pin { background: #647b65; opacity: .65; }
+.incident-house-pin.affected-house { background: #c5781c; opacity: 1; }
+.person-location-pin { display: block; width: 24px; height: 24px; border: 4px solid white; border-radius: 50%; background: #2563eb; box-shadow: 0 1px 8px #0005; }
+.person-location-pin.stale, .legend-person.stale { background: #667085; }
+.incident-map-legend { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 10px; font-size: 11px; }
+.incident-map-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.incident-map-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+.legend-person { background: #2563eb; }
+.legend-house { background: #c5781c; }
+.location-summary strong, .location-summary span { display: block; }
+.location-summary span { font-size: 12px; margin-top: 4px; }
 .mapping-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .mapping-session { margin-top: 16px; padding: 14px; border-radius: 12px; background: #f0f5eb; }
 .mapping-next { margin: 0; font-weight: 700; }
