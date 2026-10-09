@@ -164,3 +164,18 @@
 }
 @media (max-width: 380px) { .public-site .feature-grid { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .public-site * { scroll-behavior: auto !important; } }
+
+.public-site .platform-actions { margin-bottom: 16px; }
+.public-site .platform-button { gap: 12px; min-width: 190px; text-align: left; }
+.public-site .platform-button img { flex-shrink: 0; }
+.public-site .platform-button span { display: grid; gap: 3px; }
+.public-site .platform-button strong { font-size: 15px; }
+.public-site .platform-button small { font-size: 12px; font-weight: 500; }
+.public-site .hero-tutorial-link { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 24px; font-size: 13px; font-weight: 600; }
+@media (max-width: 480px) {
+  .public-site .platform-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .public-site .platform-actions .platform-button { min-width: 0; padding: 13px 10px; gap: 8px; }
+  .public-site .platform-button strong { font-size: 14px; }
+  .public-site .platform-button small { font-size: 11px; }
+  .public-site .platform-button > svg { display: none; }
+}
