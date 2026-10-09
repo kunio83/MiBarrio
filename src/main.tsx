@@ -1,0 +1,25 @@
+import React from 'react';
+import ReactDOM from 'react-dom/client';
+import { Capacitor } from '@capacitor/core';
+import { PublicSite } from './PublicSite';
+import '@fontsource/dm-sans/latin-400.css';
+import '@fontsource/dm-sans/latin-600.css';
+import '@fontsource/manrope/latin-500.css';
+import '@fontsource/manrope/latin-700.css';
+import '@fontsource/manrope/latin-800.css';
+import './styles.css';
+import './app-layout.css';
+import './visits.css';
+import './public-site.css';
+import './notifications.css';
+import { nativePushListeners, setupWebWorker } from './notifications';
+
+const App = React.lazy(() => import('./App').then(module => ({ default: module.App })));
+function Entry() {
+  React.useEffect(() => { let disposed = false, cleanup: (() => void) | undefined; void setupWebWorker().catch(() => {}); void nativePushListeners().then(fn => { if (disposed) fn(); else cleanup = fn; }).catch(() => {}); return () => { disposed = true; cleanup?.(); }; }, []);
+  const [url, setUrl] = React.useState(() => new URL(location.href));
+  React.useEffect(() => { const update = () => setUrl(new URL(location.href)); window.addEventListener('hashchange', update); window.addEventListener('popstate', update); return () => { window.removeEventListener('hashchange', update); window.removeEventListener('popstate', update); }; }, []);
+  const privateRoute = Capacitor.isNativePlatform() || /^\/app\/?$/.test(url.pathname) || url.searchParams.has('invitation') || new URLSearchParams(url.hash.slice(1)).has('visita');
+  return privateRoute ? <React.Suspense fallback={<div className="loading"><p>Abriendo MiBarrio…</p></div>}><App /></React.Suspense> : <PublicSite />;
+}
+ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><Entry /></React.StrictMode>);

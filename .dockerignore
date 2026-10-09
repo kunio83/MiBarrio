@@ -1,0 +1,14 @@
+node_modules
+dist
+data
+.git
+.env
+.env.*
+entregables
+*.tsbuildinfo
+coverage
+.artifacts
+**/google-services.json
+**/*service-account*.json
+**/*.jks
+**/*.keystore

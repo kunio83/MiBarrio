@@ -1,0 +1,38 @@
+name: Deploy Railway
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: railway-production
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: vars.RAILWAY_SERVICE_ID != ''
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+      RAILWAY_SERVICE_ID: ${{ vars.RAILWAY_SERVICE_ID }}
+      RAILWAY_ENVIRONMENT_ID: ${{ vars.RAILWAY_ENVIRONMENT_ID }}
+      APP_ORIGIN: ${{ vars.APP_ORIGIN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.13.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.3
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - name: Verificar configuración
+        run: node -e "if (!process.env.RAILWAY_TOKEN || !process.env.RAILWAY_SERVICE_ID || !process.env.RAILWAY_ENVIRONMENT_ID || !process.env.APP_ORIGIN?.startsWith('https://')) process.exit(1)"
+      - name: Desplegar web, API y worker
+        run: npx --yes @railway/cli@5.64.1 up --service "$RAILWAY_SERVICE_ID" --environment "$RAILWAY_ENVIRONMENT_ID" --ci
+      - name: Comprobar servicio publicado
+        run: |
+          node --input-type=module -e "for(let i=0;i<30;i++){try{const r=await fetch(process.env.APP_ORIGIN+'/api/status');if(r.ok){console.log('Servicio disponible');process.exit(0)}}catch{}await new Promise(r=>setTimeout(r,5000))}process.exit(1)"

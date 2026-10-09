@@ -1,0 +1,13 @@
+import { mkdirSync, existsSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { resolve } from 'node:path';
+const directory = resolve('data/android-signing');
+mkdirSync(directory, { recursive: true });
+const file = resolve(directory, 'mibarrio-release.jks');
+if (existsSync(file)) throw new Error('La clave ya existe. Conservá la firma original.');
+const password = randomBytes(24).toString('hex');
+const result = spawnSync('keytool', ['-genkeypair','-keystore',file,'-storetype','JKS','-alias','mibarrio','-keyalg','RSA','-keysize','3072','-validity','10000','-dname','CN=MiBarrio','-storepass:env','MIBARRIO_SIGNING_PASS','-keypass:env','MIBARRIO_SIGNING_PASS'], { env: { ...process.env, MIBARRIO_SIGNING_PASS: password }, stdio: 'pipe' });
+if (result.status !== 0) throw new Error('No se pudo crear la firma. Verificá keytool/JDK.');
+writeFileSync(resolve(directory, 'credentials.json'), JSON.stringify({ alias: 'mibarrio', storePassword: password, keyPassword: password }), { mode: 0o600 });
+console.log('Firma estable creada en data/android-signing. Conservá un backup privado; no se versiona.');

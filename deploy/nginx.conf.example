@@ -1,0 +1,24 @@
+# Agregar como sitio independiente. No reemplazar la configuración de las otras apps.
+# Sustituir barrio.example.com y las rutas del certificado por los valores reales.
+server {
+    listen 80;
+    server_name barrio.example.com;
+    return 301 https://$host$request_uri;
+}
+server {
+    listen 443 ssl;
+    server_name barrio.example.com;
+    ssl_certificate /etc/letsencrypt/live/barrio.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/barrio.example.com/privkey.pem;
+    client_max_body_size 64k;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    location / {
+        proxy_pass http://127.0.0.1:3081;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 30s;
+    }
+}

@@ -1,0 +1,129 @@
+import { chromium, type Page } from 'playwright-core';
+import express from 'express';
+import { mkdirSync, existsSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import assert from 'node:assert/strict';
+import { Store } from '../server/store.js';
+import { createApp } from '../server/app.js';
+import { guides } from '../src/tutorials.js';
+
+// Isolated, real HTTP API + real UI. Nothing reads or modifies the pilot/production DB.
+const store = new Store(':memory:', true);
+const app = createApp(store, { demo: true });
+app.use(express.static(resolve('dist')));
+app.get('/{*path}', (_req, res) => res.sendFile(resolve('dist/index.html')));
+const server = app.listen(0, '127.0.0.1');
+await new Promise<void>(r => server.once('listening', r));
+const address = server.address(); assert(address && typeof address !== 'string');
+const base = `http://127.0.0.1:${address.port}`;
+const out = resolve('public/tutorial'), qa = resolve('.artifacts/site');
+mkdirSync(out, { recursive: true }); mkdirSync(qa, { recursive: true });
+const channel = process.env.MIBARRIO_BROWSER ?? (process.platform === 'win32' ? 'chrome' : 'chromium');
+let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
+const errors: string[] = [], captured: string[] = [];
+try {
+  browser = await chromium.launch({ channel, headless: true });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, locale: 'es-AR', timezoneId: 'America/Argentina/Buenos_Aires', geolocation: { latitude: -34.927686, longitude: -58.607191, accuracy: 15 }, permissions: ['geolocation'], reducedMotion: 'reduce' });
+  const page = await context.newPage(); page.on('pageerror', e => errors.push(e.message));
+  async function shot(name: string, target: Page = page) {
+    await target.evaluate(() => document.fonts.ready);
+    await target.screenshot({ path: resolve(out, `${name}.png`), animations: 'disabled' }); captured.push(name);
+  }
+  async function login(id: string) {
+    const r = await context.request.post(`${base}/api/demo-login`, { headers: { 'X-MiBarrio': '1' }, data: { id: `demo-${id}` } }); assert(r.ok());
+    await page.goto(`${base}/app`); await page.getByRole('button', { name: 'Pánico: pedir ayuda a todo el barrio' }).waitFor();
+  }
+  async function tab(name: string) {
+    try { await page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('button', { name: new RegExp(name) }).click({ timeout: 5000 }); }
+    catch (e) { await page.screenshot({ path: resolve(qa, 'failure.png') }); console.log(await page.locator('body').innerText()); throw e; }
+  }
+  const verifyOnly = process.argv.includes('--verify-site');
+  if (!verifyOnly) {
+    await page.goto(`${base}/app`); await page.getByRole('heading', { name: 'Entrá a tu barrio' }).waitFor(); await shot('acceso');
+    await login('admin');
+    const invitation = await context.request.post(`${base}/api/admin/invitations`, { headers: { 'X-MiBarrio': '1' }, data: { name: 'Lucía · ejemplo', house: '12', role: 'resident' } }); assert(invitation.ok());
+    const invite = await invitation.json();
+    const guest = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'es-AR', timezoneId: 'America/Argentina/Buenos_Aires' });
+    const guestPage = await guest.newPage();
+    await guestPage.goto(`${base}/?invitation=${invite.token}`); await guestPage.getByRole('heading', { name: 'Sumate a tu comunidad' }).waitFor(); await guestPage.getByText('Lucía · ejemplo', { exact: false }).waitFor(); await shot('registro', guestPage);
+    await login('maria'); await shot('inicio');
+    await page.getByRole('button', { name: 'Pánico: pedir ayuda a todo el barrio' }).click();
+    await page.getByRole('dialog').getByLabel('Mensaje opcional').fill('Necesito ayuda en casa. Ejemplo del tutorial.'); await shot('panico');
+    await page.getByRole('dialog').getByLabel('Seguir ubicación', { exact: false }).check(); await shot('gps');
+    await page.getByRole('button', { name: 'Confirmar pánico · prueba' }).click();
+    await page.getByRole('heading', { name: 'Pánico comunitario', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Dejar de compartir' }).waitFor(); await shot('seguimiento');
+    await page.getByRole('button', { name: 'Dejar de compartir' }).click();
+    await page.getByText('La sesión de ubicación terminó', { exact: false }).waitFor(); await shot('incidente');
+    await page.getByRole('dialog').getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await tab('Cuenta'); await page.getByRole('heading', { name: 'Mi cuenta' }).waitFor(); await shot('cuenta');
+    await page.getByRole('button', { name: 'Notificaciones', exact: true }).click(); await page.getByRole('heading', { name: 'Notificaciones', exact: true }).waitFor(); await shot('notificaciones'); await tab('Cuenta');
+    await page.getByRole('button', { name: 'Vecinos y contactos' }).click(); await page.getByRole('button', { name: 'Editar contactos' }).click(); await shot('contactos');
+    await page.getByRole('dialog').getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await tab('Inicio'); await page.getByRole('button', { name: 'Alerta privada' }).click();
+    await page.getByRole('dialog').getByLabel('Mensaje opcional').fill('¿Podés acercarte? Ejemplo del tutorial.'); await page.getByRole('dialog').getByLabel('Compartir ubicación', { exact: false }).uncheck(); await shot('alerta');
+    await page.getByRole('button', { name: /Enviar a \d+ contactos/ }).click(); await page.getByRole('heading', { name: 'Alerta privada', exact: true }).waitFor();
+    await login('martin'); await tab('Avisos'); await page.getByRole('button', { name: /Alerta privada.*María/ }).click(); await page.getByRole('button', { name: 'Confirmar lectura' }).waitFor(); await shot('respuesta');
+    await login('maria'); await tab('Visitas'); await page.getByRole('button', { name: 'Invitar', exact: true }).click();
+    await page.getByLabel('Nombre y apellido').fill('Lucía · visita de ejemplo'); await page.getByLabel('Patente', { exact: false }).fill('AA123BB'); await shot('crear-visita');
+    await page.getByRole('button', { name: 'Crear pase', exact: true }).click(); await page.getByRole('button', { name: 'Compartir', exact: true }).waitFor(); await page.locator('.visit-qr').waitFor(); await shot('pase');
+    const link = await page.getByLabel('Enlace del pase').inputValue();
+    await guestPage.goto(link); await guestPage.locator('.visit-qr').waitFor(); await shot('invitado', guestPage);
+    await login('porteria'); await tab('Visitas'); await page.getByRole('button', { name: /Lucía · visita de ejemplo/ }).waitFor(); await shot('porteria');
+    await page.getByRole('button', { name: /Lucía · visita de ejemplo/ }).click(); await page.getByRole('checkbox', { name: /Verifiqué la identidad/ }).check(); await shot('ingreso');
+    await page.getByRole('button', { name: 'Confirmar ingreso' }).click(); await page.getByRole('button', { name: 'Registrar salida' }).waitFor(); await shot('salida');
+    await page.getByRole('button', { name: 'Registrar salida' }).click(); await page.getByRole('dialog').getByText('Salida registrada', { exact: true }).waitFor();
+    await login('maria'); await tab('Cuenta'); await page.getByRole('button', { name: 'Mi sirena' }).click(); await page.getByRole('button', { name: 'Registrar equipo' }).waitFor(); await shot('sirena');
+    await login('admin'); await tab('Cuenta'); await page.getByRole('button', { name: 'Barrio y casas' }).click(); await page.getByRole('heading', { name: 'Barrio y casas' }).waitFor(); await shot('casas');
+    await page.getByRole('button', { name: 'Preparar casas 1 a 33' }).click(); await page.getByLabel('Casa a ubicar').selectOption('12');
+    await page.getByRole('button', { name: 'Marcar ubicación', exact: true }).click();
+    const map = page.getByLabel('Mapa para ubicar las casas'), before = await map.boundingBox(); assert(before);
+    await map.click({ position: { x: 160, y: 140 } }); await map.dblclick({ position: { x: 190, y: 170 } });
+    const after = await map.boundingBox(); assert(after); assert.equal(after.width, before.width); assert.equal(after.height, before.height);
+    await page.evaluate(() => { const el = document.querySelector('.picker-map')!; window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 120); });
+    await map.screenshot({ path: resolve(qa, 'mapa-marcar.png') }); await shot('mapa');
+    await page.getByRole('button', { name: 'Guardar cambios', exact: true }).scrollIntoViewIfNeeded(); await shot('guardar-casa');
+    await tab('Cuenta'); await page.getByRole('button', { name: 'Administración', exact: true }).click(); await page.getByRole('button', { name: 'Crear invitación' }).click();
+    await page.getByLabel('Nombre', { exact: true }).fill('Lucía · ejemplo'); await page.getByLabel('Casa o referencia').selectOption('12'); await shot('invitar-vecino');
+    await guest.close();
+    for (const guide of guides) for (const step of guide.steps) assert(existsSync(resolve(out, `${step.image}.png`)), `Falta captura ${step.image}`);
+  }
+  const desktop = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: 'es-AR', reducedMotion: 'reduce' });
+  const site = await desktop.newPage(); site.on('pageerror', e => errors.push(e.message));
+  await site.goto(base); await site.getByRole('heading', { name: /Un barrio/ }).waitFor();
+  await site.screenshot({ path: resolve(qa, 'presentacion-desktop.png'), fullPage: true });
+  await site.getByRole('link', { name: 'Cómo se usa' }).click(); await site.getByRole('heading', { name: 'Un paso a la vez.' }).waitFor();
+  assert.equal(await site.locator('.guide-card').count(), guides.length);
+  for (const guide of guides) {
+    await site.goto(`${base}/tutoriales/${guide.id}`); await site.getByRole('heading', { name: guide.title, exact: true }).waitFor();
+    assert.equal(await site.locator('.tutorial-step').count(), guide.steps.length);
+    if (verifyOnly) {
+      for (const image of await site.locator('.tutorial-shot img').all()) {
+        await image.scrollIntoViewIfNeeded(); await image.evaluate(img => (img as HTMLImageElement).decode());
+      }
+    }
+  }
+  await site.goto(`${base}/tutoriales/invitar-visitas`);
+  await site.screenshot({ path: resolve(qa, 'tutorial-desktop.png'), fullPage: true });
+  await site.locator('.tutorial-shot').first().click(); assert(await site.getByRole('dialog').isVisible());
+  await site.getByRole('button', { name: 'Cerrar captura' }).click();
+  await site.getByRole('navigation', { name: 'Sitio público' }).getByRole('link', { name: 'Acceder' }).click(); await site.getByRole('heading', { name: 'Entrá a tu barrio' }).waitFor();
+  for (const width of [320,390,768,1440]) {
+    await site.setViewportSize({ width, height: 844 });
+    for (const route of ['/', '/tutoriales', '/tutoriales/panico', '/app']) {
+      await site.goto(`${base}${route}`); await site.locator('h1,h2').first().waitFor();
+      const overflow = await site.evaluate(() => document.documentElement.scrollWidth > window.innerWidth); assert(!overflow, `Desborde ${route} a ${width}px`);
+    }
+  }
+  await site.setViewportSize({ width: 390, height: 844 }); await site.goto(base);
+  await site.getByRole('button', { name: 'Abrir menú' }).click(); await site.getByRole('navigation', { name: 'Sitio público' }).getByRole('link', { name: 'Tutoriales', exact: true }).click();
+  await site.screenshot({ path: resolve(qa, 'tutorial-mobile.png'), fullPage: true });
+  await site.goto(base); await site.screenshot({ path: resolve(qa, 'presentacion-mobile.png'), fullPage: true });
+  assert.deepEqual(errors, []);
+  writeFileSync(resolve(qa, 'verification.json'), JSON.stringify({ captured, guides: guides.length, verifiedWidths: [320,390,768,1440], pageErrors: errors, database: 'isolated :memory:', screenshotData: 'fictional', checkedAt: new Date().toISOString() }, null, 2));
+  console.log(`${captured.length} capturas reales. ${guides.length} guías verificadas; 4 tamaños de pantalla; sin errores de página.`);
+} finally {
+  await browser?.close();
+  await new Promise<void>((r, reject) => { server.close(e => e ? reject(e) : r()); server.closeAllConnections(); });
+  store.close();
+}
