@@ -26,6 +26,7 @@ try {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, locale: 'es-AR', timezoneId: 'America/Argentina/Buenos_Aires', geolocation: { latitude: -34.927686, longitude: -58.607191, accuracy: 15 }, permissions: ['geolocation'], reducedMotion: 'reduce' });
   const page = await context.newPage(); page.on('pageerror', e => errors.push(e.message));
   async function shot(name: string, target: Page = page) {
+    if (process.argv.includes('--mapping-only') && !['casas', 'mapa', 'guardar-casa'].includes(name)) return;
     await target.evaluate(() => document.fonts.ready);
     await target.screenshot({ path: resolve(out, `${name}.png`), animations: 'disabled' }); captured.push(name);
   }
@@ -75,14 +76,28 @@ try {
     await page.getByRole('button', { name: 'Registrar salida' }).click(); await page.getByRole('dialog').getByText('Salida registrada', { exact: true }).waitFor();
     await login('maria'); await tab('Cuenta'); await page.getByRole('button', { name: 'Mi sirena' }).click(); await page.getByRole('button', { name: 'Registrar equipo' }).waitFor(); await shot('sirena');
     await login('admin'); await tab('Cuenta'); await page.getByRole('button', { name: 'Barrio y casas' }).click(); await page.getByRole('heading', { name: 'Barrio y casas' }).waitFor(); await shot('casas');
-    await page.getByRole('button', { name: 'Preparar casas 1 a 33' }).click(); await page.getByLabel('Casa a ubicar').selectOption('12');
-    await page.getByRole('button', { name: 'Marcar ubicación', exact: true }).click();
+    await page.getByRole('button', { name: 'Preparar casas 1 a 33' }).click(); await page.getByLabel('Casa a ubicar').selectOption('1');
+    await page.getByRole('button', { name: 'Marcar casas en orden', exact: true }).click();
     const map = page.getByLabel('Mapa para ubicar las casas'), before = await map.boundingBox(); assert(before);
-    await map.click({ position: { x: 160, y: 140 } }); await map.dblclick({ position: { x: 190, y: 170 } });
+    await map.click({ position: { x: 160, y: 140 } }); await page.getByText('Ahora: casa 2', { exact: false }).waitFor();
+    await map.click({ position: { x: 210, y: 180 } }); await page.getByText('Ahora: casa 3', { exact: false }).waitFor();
+    let draft = await (await context.request.get(`${base}/api/bootstrap`)).json();
+    assert(draft.houses.filter((h: { code: string }) => ['1', '2'].includes(h.code)).every((h: { lat: number | null }) => h.lat === null));
+    await page.getByRole('button', { name: 'Deshacer', exact: true }).click(); await page.getByText('Ahora: casa 2', { exact: false }).waitFor();
+    await map.click({ position: { x: 230, y: 190 } }); await page.getByText('Ahora: casa 3', { exact: false }).waitFor();
     const after = await map.boundingBox(); assert(after); assert.equal(after.width, before.width); assert.equal(after.height, before.height);
-    await page.evaluate(() => { const el = document.querySelector('.picker-map')!; window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 120); });
+    await page.evaluate(() => { const el = document.querySelector('.mapping-session')!; window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 100); });
     await map.screenshot({ path: resolve(qa, 'mapa-marcar.png') }); await shot('mapa');
-    await page.getByRole('button', { name: 'Guardar cambios', exact: true }).scrollIntoViewIfNeeded(); await shot('guardar-casa');
+    await shot('guardar-casa');
+    await page.getByRole('button', { name: 'Terminar de marcar y guardar', exact: true }).click(); await page.getByText('2 casas ubicadas.', { exact: true }).waitFor();
+    draft = await (await context.request.get(`${base}/api/bootstrap`)).json();
+    assert(draft.houses.filter((h: { code: string }) => ['1', '2'].includes(h.code)).every((h: { lat: number | null }) => h.lat !== null));
+    await page.getByLabel('Casa a ubicar').selectOption('2'); await page.getByRole('button', { name: 'Marcar casas en orden', exact: true }).click();
+    await page.getByText('Ahora: casa 2', { exact: false }).waitFor();
+    await map.click({ position: { x: 250, y: 210 } }); await page.getByText('Ahora: casa 3', { exact: false }).waitFor();
+    page.once('dialog', dialog => void dialog.accept());
+    await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    assert.deepEqual((await (await context.request.get(`${base}/api/bootstrap`)).json()).houses, draft.houses);
     await tab('Cuenta'); await page.getByRole('button', { name: 'Administración', exact: true }).click(); await page.getByRole('button', { name: 'Crear invitación' }).click();
     await page.getByLabel('Nombre', { exact: true }).fill('Lucía · ejemplo'); await page.getByLabel('Casa o referencia').selectOption('12'); await shot('invitar-vecino');
     await guest.close();

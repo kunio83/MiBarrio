@@ -281,6 +281,19 @@ export function createApp(store: Store, options: { demo?: boolean; name?: string
       store.audit(u.id, 'houses_imported', String(houses.length));
     }); res.status(201).json({ houses: store.houses(), imported: houses.length });
   });
+  app.put('/api/admin/house-locations', (req, res) => {
+    const u = admin(req);
+    const { locations } = z.object({ locations: z.array(z.object({ code: text(40), lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).strict()).min(1).max(1000) }).strict().parse(req.body);
+    if (new Set(locations.map(h => h.code)).size !== locations.length) fail(422, 'Hay casas repetidas en el marcado.');
+    store.transaction(() => {
+      for (const h of locations) {
+        if (!store.get('SELECT code FROM houses WHERE code=?', h.code)) fail(404, `Casa ${h.code} no disponible.`);
+        store.run('UPDATE houses SET lat=?,lng=? WHERE code=?', h.lat, h.lng, h.code);
+      }
+      store.audit(u.id, 'house_locations_updated', String(locations.length));
+    });
+    res.json({ houses: store.houses() });
+  });
   app.put('/api/admin/houses/:code', (req, res) => {
     const u = admin(req); const h = houseSchema.parse(req.body);
     if (h.code !== String(req.params.code)) fail(422, 'El código de la casa no se puede cambiar.');

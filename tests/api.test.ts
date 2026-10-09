@@ -86,6 +86,20 @@ test('solo administración carga casas, la importación es atómica y no crea ve
   assert.equal((await req('/api/admin/neighborhood', a, 'PUT', { name: 'Mi barrio real', location: 'Spegazzini' })).status, 200);
   assert.equal((await req<Bootstrap>('/api/bootstrap', p)).body.config.name, 'Mi barrio real');
 });
+test('marcado conjunto exige administrador y guarda todas las ubicaciones o ninguna', async () => {
+  const a = await as('admin'), m = await as('maria'), p = await as('porteria');
+  const houses = ['1', '2'].map(code => ({ code, label: `Casa ${code}`, lat: null, lng: null }));
+  await req('/api/admin/houses/import', a, 'POST', { houses });
+  const locations = [{ code: '1', lat: -34.9, lng: -58.6 }, { code: '2', lat: -34.91, lng: -58.61 }];
+  for (const cookie of [m, p]) assert.equal((await req('/api/admin/house-locations', cookie, 'PUT', { locations })).status, 403);
+  assert.equal((await req('/api/admin/house-locations', a, 'PUT', { locations: [locations[0], { ...locations[1], code: 'missing' }] })).status, 404);
+  assert(store.houses().every(h => h.lat === null));
+  assert.equal((await req('/api/admin/house-locations', a, 'PUT', { locations: [locations[0], locations[0]] })).status, 422);
+  assert.equal((await req('/api/admin/house-locations', a, 'PUT', { locations: [{ ...locations[0], lat: 91 }] })).status, 422);
+  assert.equal((await req('/api/admin/house-locations', a, 'PUT', { locations })).status, 200);
+  assert.deepEqual(store.houses(), houses.map((h, i) => ({ ...h, ...locations[i] })));
+  assert.equal(store.members().length, 5);
+});
 test('invitaciones vinculan residentes a una casa existente y permiten varias cuentas por casa', async () => {
   const a = await as('admin');
   await req('/api/admin/houses/import', a, 'POST', { houses: [{ code: '12', label: 'Casa 12', lat: null, lng: null }] });

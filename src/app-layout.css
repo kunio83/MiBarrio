@@ -102,6 +102,10 @@
 .picker-map-wrapper { margin: 16px 0; width: 100%; min-width: 0; }
 .picker-map { height: 360px; min-height: 360px; max-height: 360px; width: 100%; max-width: 100%; overflow: hidden; contain: layout paint; border-radius: 12px; border: 1px solid #dbe3d1; z-index: 0; }
 .picker-map.picking { cursor: crosshair; }
+.mapping-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.mapping-session { margin-top: 16px; padding: 14px; border-radius: 12px; background: #f0f5eb; }
+.mapping-next { margin: 0; font-weight: 700; }
+.mapping-next small { display: block; margin-top: 4px; font-weight: 400; color: #657c59; }
 .picker-map-wrapper > small { display: block; font-size: 11px; color: #718367; margin-top: 10px; }
 .house-pin { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: white; background: #345b3d; border: 2px solid white; box-shadow: 0 2px 8px #193e3340; font-size: 12px; font-weight: 700; }
 .house-pin.draft { background: #c47722; }
