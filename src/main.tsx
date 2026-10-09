@@ -17,6 +17,12 @@ import { pagesMode } from './site-links';
 
 const App = React.lazy(() => import('./App').then(module => ({ default: module.App })));
 function Entry() {
+  React.useEffect(() => {
+    if (pagesMode || !('serviceWorker' in navigator)) return;
+    const received = (e: MessageEvent) => { if (e.data?.type === 'mibarrio-push') window.dispatchEvent(new Event('mibarrio-push')); };
+    navigator.serviceWorker.addEventListener('message', received);
+    return () => navigator.serviceWorker.removeEventListener('message', received);
+  }, []);
   React.useEffect(() => { if (pagesMode) return; let disposed = false, cleanup: (() => void) | undefined; void setupWebWorker().catch(() => {}); void nativePushListeners().then(fn => { if (disposed) fn(); else cleanup = fn; }).catch(() => {}); return () => { disposed = true; cleanup?.(); }; }, []);
   const [url, setUrl] = React.useState(() => new URL(location.href));
   React.useEffect(() => { const update = () => setUrl(new URL(location.href)); window.addEventListener('hashchange', update); window.addEventListener('popstate', update); return () => { window.removeEventListener('hashchange', update); window.removeEventListener('popstate', update); }; }, []);

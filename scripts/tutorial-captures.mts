@@ -62,6 +62,8 @@ try {
     await page.getByRole('region', { name: 'Mapa de ubicación del aviso' }).scrollIntoViewIfNeeded(); await shot('seguimiento');
     await page.getByRole('button', { name: 'Dejar de compartir' }).click();
     await page.getByText('La sesión de ubicación terminó', { exact: false }).waitFor(); await shot('incidente');
+    page.once('dialog', dialog => void dialog.accept());
+    await page.getByRole('button', { name: 'Marcar resuelto', exact: true }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Cerrar', exact: true }).click();
     await tab('Cuenta'); await page.getByRole('heading', { name: 'Mi cuenta' }).waitFor(); await shot('cuenta');
     await page.getByRole('button', { name: 'Notificaciones', exact: true }).click(); await page.getByRole('heading', { name: 'Notificaciones', exact: true }).waitFor(); await shot('notificaciones'); await tab('Cuenta');
@@ -70,7 +72,11 @@ try {
     await tab('Inicio'); await page.getByRole('button', { name: 'Alerta privada' }).click();
     await page.getByRole('dialog').getByLabel('Mensaje opcional').fill('¿Podés acercarte? Ejemplo del tutorial.'); await page.getByRole('dialog').getByLabel('Compartir ubicación', { exact: false }).uncheck(); await shot('alerta');
     await page.getByRole('button', { name: /Enviar a \d+ contactos/ }).click(); await page.getByRole('heading', { name: 'Alerta privada', exact: true }).waitFor();
-    await login('martin'); await tab('Avisos'); await page.getByRole('button', { name: /Alerta privada.*María/ }).click(); await page.getByRole('button', { name: 'Confirmar lectura' }).waitFor(); await shot('respuesta');
+    await login('martin'); await tab('Avisos'); await page.getByRole('button', { name: /Alerta privada.*María/ }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Confirmar lectura' }).waitFor(); await shot('respuesta');
+    await page.getByRole('dialog').getByRole('button', { name: 'Confirmar lectura', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await tab('Cuenta'); await page.getByRole('button', { name: 'Notificaciones', exact: true }).click(); await page.getByRole('button', { name: 'Probar alarma visual y sonido', exact: true }).click();
+    await page.getByText('PRUEBA DE ALARMA', { exact: true }).waitFor(); await shot('alarma'); await page.getByRole('button', { name: 'Terminar prueba', exact: true }).click();
     await login('maria'); await tab('Visitas'); await page.getByRole('button', { name: 'Invitar', exact: true }).click();
     await page.getByLabel('Nombre y apellido').fill('Lucía · visita de ejemplo'); await page.getByLabel('Patente', { exact: false }).fill('AA123BB'); await shot('crear-visita');
     await page.getByRole('button', { name: 'Crear pase', exact: true }).click(); await page.getByRole('button', { name: 'Compartir', exact: true }).waitFor(); await page.locator('.visit-qr').waitFor(); await shot('pase');

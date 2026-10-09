@@ -6,6 +6,8 @@ import { Store } from './store.js';
 import { Notifications } from './notifications.js';
 import { pushProvider } from './push-provider.js';
 import { bootstrapAdmin } from './bootstrap-admin.js';
+import { emailProvider } from './email-provider.js';
+import { EmailNotifications } from './email-notifications.js';
 
 const demo = process.argv.includes('--demo');
 const host = process.env.HOST ?? '127.0.0.1';
@@ -21,7 +23,8 @@ if (!demo && (process.env.ADMIN_EMAIL || process.env.ADMIN_PIN)) {
   delete process.env.ADMIN_PIN;
 }
 const notifications = new Notifications(store, pushProvider());
-const app = createApp(store, { demo, name: process.env.APP_NAME ?? 'MiBarrio', publicOrigin, secureCookie: publicOrigin?.startsWith('https://'), notifications, releaseDir: resolve(dataDir, 'releases'), apkUploadToken: process.env.APK_UPLOAD_TOKEN });
+const emailNotifications = new EmailNotifications(store, emailProvider(), publicOrigin, Number(process.env.EMAIL_DAILY_LIMIT ?? 300));
+const app = createApp(store, { demo, name: process.env.APP_NAME ?? 'MiBarrio', publicOrigin, secureCookie: publicOrigin?.startsWith('https://'), notifications, emailNotifications, releaseDir: resolve(dataDir, 'releases'), apkUploadToken: process.env.APK_UPLOAD_TOKEN });
 app.get('/sw.js', (_req, res) => { res.set('Cache-Control', 'no-cache'); res.sendFile(resolve('dist/sw.js')); });
 app.use(express.static(resolve('dist')));
 app.get('/{*path}', (_req, res) => res.sendFile(resolve('dist/index.html')));
@@ -32,5 +35,6 @@ const server = app.listen(port, host, () => {
   if (demo) console.log('Perfiles ficticios habilitados únicamente para desarrollo local.');
 });
 notifications.start();
-async function stop() { await notifications.stop(); server.close(() => { store.close(); process.exit(0); }); }
+emailNotifications.start();
+async function stop() { await Promise.all([notifications.stop(), emailNotifications.stop()]); server.close(() => { store.close(); process.exit(0); }); }
 process.on('SIGINT', stop); process.on('SIGTERM', stop);

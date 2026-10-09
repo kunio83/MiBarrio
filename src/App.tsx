@@ -11,6 +11,8 @@ import { Capacitor } from '@capacitor/core';
 import { PublicSite } from './PublicSite';
 import { NotificationSettings } from './NotificationSettings';
 import { enablePush, optedIn, type PushConfig } from './notifications';
+import { IncomingAlarm } from './IncomingAlarm';
+import { alarmSoundEnabled, unlockAlarmSound } from './alarm-sound';
 
 const initials = (name: string) => name.split(' ').slice(0, 2).map(s => s[0]).join('');
 const roleLabel = (u: Member) => u.role === 'porter' ? 'Portería' : u.role === 'admin' ? 'Administración' : `Casa ${u.house}`;
@@ -106,6 +108,12 @@ function MemberApp() {
     finally { setLoading(false); refreshing.current = false; }
   }, []);
   useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    const id = data?.user.id; if (!id) return;
+    const unlock = () => { if (alarmSoundEnabled(id)) void unlockAlarmSound(id).catch(() => {}); };
+    document.addEventListener('pointerdown', unlock, { passive: true }); document.addEventListener('keydown', unlock);
+    return () => { document.removeEventListener('pointerdown', unlock); document.removeEventListener('keydown', unlock); };
+  }, [data?.user.id]);
   useEffect(() => { const userId = data?.user.id; if (userId && optedIn(userId)) void api<PushConfig>('/notifications/config').then(config => enablePush(config, userId, false)).catch(e => setMessage(`Notificaciones: ${e.message}`)); }, [data?.user.id]);
   useEffect(() => { const update = () => void refresh(); window.addEventListener('mibarrio-push', update); window.addEventListener('mibarrio-open-notification', update); return () => { window.removeEventListener('mibarrio-push', update); window.removeEventListener('mibarrio-open-notification', update); }; }, [refresh]);
   useEffect(() => {
@@ -153,7 +161,7 @@ function MemberApp() {
       const created = await api<Incident>('/incidents', 'POST', body);
       lastRequest.current = null;
       setDialog({ kind: 'incident', id: created.id }); await refresh();
-      setMessage('Registrado. Sin notificaciones a celulares.');
+      setMessage(data?.config.pushReady ? 'Aviso registrado. Notificaciones encoladas para los dispositivos habilitados; la lectura se confirma por separado.' : 'Registrado. Sin notificaciones a celulares.');
       if (gps) void sharePosition(created.id);
       if (track) {
         try { await api(`/incidents/${created.id}/tracking`, 'POST', { consent: true }); await refresh(); setTrackingId(created.id); }
@@ -174,6 +182,7 @@ function MemberApp() {
   ];
   const changeTab = (next: Tab) => { setTab(next); window.scrollTo({ top: 0 }); };
   return <FeedbackContext.Provider value={message}><div className="app-shell app-mobile">
+    <IncomingAlarm incidents={data.incidents} userId={user.id} busy={busy || !online} onOpen={id => setDialog({ kind: 'incident', id })} onAck={id => void perform(() => api(`/incidents/${id}/ack`, 'POST'))} />
     <div className="workspace"><header className="topbar"><Brand /><div className="connection" role="status" aria-label={online ? 'Conectado al servidor' : 'Sin conexión'}>{online ? <Wifi size={17} /> : <WifiOff size={17} />}<span>{online ? 'Conectado' : 'Sin conexión'}</span><span className={`status-dot ${online ? '' : 'offline'}`} /></div></header>
       <main className={`main-content ${tab === 'home' ? 'home-content' : ''}`}>
         <div className="trial-label">{!data.config.demo && data.config.pushReady ? 'Notificaciones disponibles. Activarlas desde Cuenta. Sirenas sin conectar.' : <>Modo prueba · Sin avisos a celulares ni sirenas</>}</div>
@@ -181,6 +190,7 @@ function MemberApp() {
         {!online && <div className="notice error-text">Sin conexión. No se pueden enviar avisos. <button className="text-button" onClick={() => void refresh()}>Reintentar</button></div>}
         {tab === 'home' && <section className="panic-home" aria-label="Pedir ayuda">
           <div className="home-identity"><span>{roleLabel(user)}</span><h1>{user.role === 'porter' ? 'Portería' : `Hola, ${user.name.split(' ')[0]}`}</h1></div>
+          {data.config.pushReady && !optedIn(user.id) && <button className="push-enable-home" onClick={() => changeTab('notifications')}><Bell size={17} />Activar avisos con la app cerrada<ChevronRight size={17} /></button>}
           <button className="panic-trigger" disabled={busy || !online} onClick={() => setDialog({ kind: 'panic' })} aria-label="Pánico: pedir ayuda a todo el barrio">
             <SirenIcon size={52} strokeWidth={1.6} /><strong>PÁNICO</strong><span>Todo el barrio</span>
           </button>

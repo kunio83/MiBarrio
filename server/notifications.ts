@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { Store, now, tokenHash } from './store.js';
 import type { Member } from '../shared/types.js';
 
-export type PushPayload = { title: string; body: string; url: string; tag: string; recipientId: string; eventId: string };
+export type PushPayload = { title: string; body: string; url: string; tag: string; recipientId: string; eventId: string; severity: 'panic' | 'alert' | 'info' };
 export type PushSender = { web: boolean; android: boolean; publicKey: string | null; send: (kind: string, address: string, payload: PushPayload) => Promise<void> };
 const allowedHost = (host: string) => host === 'fcm.googleapis.com' || host === 'updates.push.services.mozilla.com' || host.endsWith('.push.services.mozilla.com') || host.endsWith('.push.apple.com') || host === 'web.push.apple.com' || host.endsWith('.notify.windows.com');
 export function validPushEndpoint(endpoint: string) {
@@ -57,7 +57,8 @@ export class Notifications {
           const current = this.store.get('SELECT d.id FROM push_devices d JOIN sessions s ON s.token_hash=d.session_hash WHERE d.id=? AND d.member_id=? AND s.member_id=d.member_id AND s.expires_at>?', String(device.id), member, now());
           if (!current || !this.valid(event)) { this.store.run("UPDATE push_deliveries SET status='skipped',lease_until=NULL WHERE id=?", String(delivery.id)); continue; }
           const panic = event.subject_type === 'incident' && this.store.get('SELECT kind FROM incidents WHERE id=?', String(event.subject_id))?.kind === 'panic' && event.event === 'created';
-          const payload: PushPayload = { title: panic ? 'Pánico comunitario · MiBarrio' : 'MiBarrio', body: event.subject_type === 'test' ? 'Notificación de prueba. Abrí MiBarrio para confirmar que la recibiste.' : event.subject_type === 'visit' ? 'Hay una novedad de visitas. Abrí MiBarrio para verla.' : 'Hay un aviso para vos. Abrí MiBarrio para verlo.', url: event.subject_type === 'incident' ? `/app?incident=${event.subject_id}` : event.subject_type === 'visit' ? '/app?section=visits' : '/app?section=notifications', tag: `mibarrio-${id}`, recipientId: member, eventId: id };
+          const alert = event.subject_type === 'incident' && event.event === 'created';
+          const payload: PushPayload = { title: panic ? '🚨 Pánico comunitario · MiBarrio' : alert ? '⚠️ Alerta recibida · MiBarrio' : 'MiBarrio', body: panic ? 'PÁNICO EN EL BARRIO. Abrí el aviso y confirmá lectura.' : alert ? 'Un vecino necesita atención. Abrí el aviso y confirmá lectura.' : event.subject_type === 'test' ? 'Notificación de prueba. Abrí MiBarrio para confirmar que la recibiste.' : event.subject_type === 'visit' ? 'Hay una novedad de visitas. Abrí MiBarrio para verla.' : 'Hay un aviso para vos. Abrí MiBarrio para verlo.', url: event.subject_type === 'incident' ? `/app?incident=${event.subject_id}` : event.subject_type === 'visit' ? '/app?section=visits' : '/app?section=notifications', tag: `mibarrio-${id}`, recipientId: member, eventId: id, severity: panic ? 'panic' : alert ? 'alert' : 'info' };
           try {
             await this.sender.send(String(device.kind), String(device.address_json), payload);
             this.store.run("UPDATE push_deliveries SET status='accepted',lease_until=NULL,last_code=NULL WHERE id=?", String(delivery.id));

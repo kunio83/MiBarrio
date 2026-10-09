@@ -5,6 +5,7 @@ import { Store, now, passwordHash, passwordMatches, tokenHash } from './store.js
 import type { Member, Position } from '../shared/types.js';
 import { registerVisits } from './visits.js';
 import { registerNotifications, type Notifications } from './notifications.js';
+import { registerEmailNotifications, type EmailNotifications } from './email-notifications.js';
 import { registerReleases } from './releases.js';
 
 class HttpError extends Error { constructor(readonly status: number, message: string) { super(message); } }
@@ -24,7 +25,7 @@ function cookie(req: Request) {
   return v?.slice('mb_session='.length) ?? '';
 }
 
-export function createApp(store: Store, options: { demo?: boolean; name?: string; secureCookie?: boolean; publicOrigin?: string; notifications?: Notifications; releaseDir?: string; apkUploadToken?: string } = {}) {
+export function createApp(store: Store, options: { demo?: boolean; name?: string; secureCookie?: boolean; publicOrigin?: string; notifications?: Notifications; emailNotifications?: EmailNotifications; releaseDir?: string; apkUploadToken?: string } = {}) {
   const app = express();
   const demo = Boolean(options.demo);
   const loginAttempts = new Map<string, { count: number; until: number }>();
@@ -49,6 +50,7 @@ export function createApp(store: Store, options: { demo?: boolean; name?: string
   const admin = (req: Request) => { const u = user(req); if (u.role !== 'admin') fail(403, 'Solo administración puede realizar esta acción.'); return u; };
   registerVisits(app, store, user, fail);
   registerNotifications(app, store, options.notifications, user, fail, cookie);
+  registerEmailNotifications(app, store, options.emailNotifications, user, fail);
   const access = (req: Request) => { const u = user(req); const id = String(req.params.id); if (!store.canRead(id, u)) fail(404, 'Incidente no disponible.'); return { u, id, incident: store.incident(id) }; };
   const owner = (req: Request) => { const r = access(req); if (r.incident.creator.id !== r.u.id) fail(403, 'Solo quien emitió el incidente puede realizar esta acción.'); return r; };
   const login = (res: express.Response, u: Member) => {

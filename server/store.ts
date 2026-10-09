@@ -18,6 +18,7 @@ export function passwordMatches(password: string, hash: string) {
 type Row = Record<string, unknown>;
 export class Store {
   notificationsEnabled = false;
+  emailEnabled = false;
   readonly db: DatabaseSync;
   constructor(path: string, demo = false) {
     this.db = new DatabaseSync(path);
@@ -131,6 +132,18 @@ export class Store {
         UNIQUE(event_id,device_id)
       );
       CREATE INDEX IF NOT EXISTS push_pending ON push_events(status,expires_at);
+      CREATE TABLE IF NOT EXISTS email_preferences (
+        member_id TEXT PRIMARY KEY REFERENCES members(id), email TEXT NOT NULL,
+        enabled INTEGER NOT NULL DEFAULT 0, verified_at TEXT, code_hash TEXT, code_expires_at TEXT,
+        attempts INTEGER NOT NULL DEFAULT 0, requested_at TEXT
+      );
+      CREATE TABLE IF NOT EXISTS email_jobs (
+        id TEXT PRIMARY KEY, incident_id TEXT NOT NULL REFERENCES incidents(id), recipient_id TEXT NOT NULL REFERENCES members(id),
+        created_at TEXT NOT NULL, expires_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
+        attempts INTEGER NOT NULL DEFAULT 0, next_attempt_at TEXT NOT NULL, lease_until TEXT, last_code TEXT,
+        UNIQUE(incident_id,recipient_id)
+      );
+      CREATE TABLE IF NOT EXISTS email_send_budget (id TEXT PRIMARY KEY, reserved_at TEXT NOT NULL);
     `);
     if (!this.all('PRAGMA table_info(incidents)').some(r => r.name === 'audience')) {
       this.db.exec("ALTER TABLE incidents ADD COLUMN audience TEXT NOT NULL DEFAULT 'private' CHECK(audience IN ('private','community'))");
@@ -232,6 +245,10 @@ export class Store {
     for (const r of this.all('SELECT p.member_id FROM participants p JOIN members m ON m.id=p.member_id WHERE p.incident_id=? AND m.active=1', id)) {
       this.run('INSERT OR IGNORE INTO outbox VALUES (?,?,?,?,?,?)', randomUUID(), id, String(r.member_id), event, this.notificationsEnabled ? 'queued' : 'local_only', now());
       this.notify('incident', id, String(r.member_id), event);
+      if (event === 'created' && this.emailEnabled && this.get('SELECT p.member_id FROM email_preferences p JOIN members m ON m.id=p.member_id WHERE p.member_id=? AND p.enabled=1 AND p.verified_at IS NOT NULL AND p.email=m.email', String(r.member_id))) {
+        const time = now();
+        this.run('INSERT OR IGNORE INTO email_jobs (id,incident_id,recipient_id,created_at,expires_at,next_attempt_at) VALUES (?,?,?,?,?,?)', randomUUID(), id, String(r.member_id), time, new Date(Date.now() + 300000).toISOString(), time);
+      }
     }
     if (event !== 'created') { const creator = this.get('SELECT creator_id FROM incidents WHERE id=?', id); if (creator) this.notify('incident', id, String(creator.creator_id), event); }
   }

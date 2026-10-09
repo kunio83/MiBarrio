@@ -19,6 +19,7 @@ async function saveWeb(config: PushConfig) {
   await api('/notifications/devices', 'POST', { id: deviceId(), kind: 'web', subscription: subscription.toJSON(), label: 'Navegador / web instalada' });
 }
 async function saveNative() {
+  await PushNotifications.createChannel({ id: 'mibarrio-panico-v2', name: 'Pánico del barrio', description: 'Pánicos comunitarios urgentes', importance: 5, vibration: true, lights: true, lightColor: '#D51F32', visibility: 0, sound: 'mibarrio_panico.wav' });
   await PushNotifications.createChannel({ id: 'mibarrio-alertas', name: 'Avisos de MiBarrio', description: 'Pánicos, alertas y visitas del barrio', importance: 5, vibration: true, visibility: 0 });
   await new Promise<void>((resolve, reject) => {
     const handles: { remove: () => Promise<void> }[] = [];

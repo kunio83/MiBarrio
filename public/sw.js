@@ -12,7 +12,11 @@ self.addEventListener('push', event => {
       if (!response.ok || (await response.json()).id !== data.recipientId) return;
     } catch { return; }
     const url = /^\/app(?:\?|$)/.test(data.url || '') ? data.url : '/app';
-    await self.registration.showNotification(data.title || 'MiBarrio', { body: data.body || 'Hay un aviso para vos.', icon: '/icons/icon-192.png', badge: '/icon.svg', tag: data.tag, data: { url }, requireInteraction: true });
+    const panic = data.severity === 'panic';
+    await self.registration.showNotification(data.title || 'MiBarrio', { body: data.body || 'Hay un aviso para vos.', icon: '/icons/icon-192.png', badge: '/icon.svg', tag: data.tag, data: { url }, requireInteraction: true, renotify: panic && Boolean(data.tag), vibrate: panic ? [500, 150, 500, 150, 500] : [200, 100, 200], actions: [{ action: 'open', title: 'Ver aviso' }] });
+    for (const client of await self.clients.matchAll({ type: 'window', includeUncontrolled: true })) {
+      if (new URL(client.url).origin === self.location.origin) client.postMessage({ type: 'mibarrio-push' });
+    }
   })());
 });
 self.addEventListener('notificationclick', event => {

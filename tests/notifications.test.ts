@@ -36,6 +36,7 @@ test('push privado se envía solo al destinatario y no incluye mensaje, nombre, 
 test('pánico incluye dispositivos de todos los otros miembros activos', async () => {
   const maria = await as('maria'); for (const id of ['martin','clara','porteria','admin']) await device(await as(id));
   await incident(maria, 'panic', []); await service.drain(); assert.equal(sent.length, 4); assert(sent.every(s => s.payload.title.includes('Pánico')));
+  assert(sent.every(s => s.payload.severity === 'panic' && s.payload.body.includes('PÁNICO')));
 });
 test('logout, baja y cambio de cuenta impiden enviar avisos pendientes a un dispositivo anterior', async () => {
   const maria = await as('maria'), martin = await as('martin'), clara = await as('clara'); const id = await device(martin);

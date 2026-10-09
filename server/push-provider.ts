@@ -13,7 +13,8 @@ export function pushProvider(env = process.env): PushSender {
       await webpush.sendNotification(JSON.parse(address), JSON.stringify(payload), { TTL: 300, urgency: 'high', timeout: 15000 }); return;
     }
     if (kind === 'android' && firebase) {
-      await getMessaging(firebase).send({ token: JSON.parse(address).token, notification: { title: payload.title, body: payload.body }, data: { url: payload.url, recipientId: payload.recipientId, eventId: payload.eventId }, android: { priority: 'high', ttl: 300000, notification: { channelId: 'mibarrio-alertas', tag: payload.tag, icon: 'ic_notification', defaultSound: true, defaultVibrateTimings: true, visibility: 'private' } } }); return;
+      const panic = payload.severity === 'panic';
+      await getMessaging(firebase).send({ token: JSON.parse(address).token, notification: { title: payload.title, body: payload.body }, data: { url: payload.url, recipientId: payload.recipientId, eventId: payload.eventId, severity: payload.severity }, android: { priority: 'high', ttl: 300000, notification: { channelId: panic ? 'mibarrio-panico-v2' : 'mibarrio-alertas', tag: payload.tag, icon: 'ic_notification', ...(panic ? { sound: 'mibarrio_panico', vibrateTimingsMillis: [0, 500, 150, 500, 150, 500] } : { defaultSound: true, defaultVibrateTimings: true }), visibility: 'private' } } }); return;
     }
     throw Object.assign(new Error('Canal no configurado'), { statusCode: 503 });
   } };

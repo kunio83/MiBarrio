@@ -76,6 +76,10 @@ Retirar las variables `ADMIN_*` al terminar. Ingresar en `/app`, preparar las 33
 
 ## 5. Prueba real antes de habilitar el barrio
 
+La app abierta muestra un borde y fondo rojo con pulsación lenta para pánicos activos (propios o recibidos sin confirmar), y ámbar para alertas recibidas. Cuenta → Notificaciones permite activar sonido y probar una alarma local durante 10 segundos sin crear un incidente. El navegador exige una interacción para habilitar audio; la preferencia se recuerda y se intenta habilitar al volver a interactuar. El sonido y la vibración en primer plano se repiten como máximo un minuto; Silenciar los corta. Confirmar lectura corta la alarma recibida; resolver/cancelar termina la propia. Con movimiento reducido, la señal roja permanece fija.
+
+Con la app cerrada se usa la notificación del sistema, no una página intermitente. Web Push solicita vibración y aviso persistente; cada navegador decide qué admite. La futura APK incorpora `mibarrio_panico.wav` y el canal Android `mibarrio-panico-v2`; necesita Firebase configurado y una APK reconstruida. No se fuerza pantalla completa ni se evita No molestar.
+
 Con dos vecinos de prueba y una cuenta de portería:
 
 1. Abrir web desde Chrome y activar Cuenta → Notificaciones; enviar prueba con la app minimizada.
@@ -90,6 +94,24 @@ El proveedor puede aceptar un push que el sistema operativo no muestra. Los avis
 Las suscripciones se vinculan a la sesión de siete días: vencimiento, logout o baja detienen nuevos envíos. Volver a ingresar renueva el dispositivo si ya estaba habilitado; verificar y enviar prueba. Esta restricción debe explicarse a los vecinos y revisarse antes de depender del sistema durante periodos largos sin abrir la app.
 
 En iOS se ofrece la web instalada en inicio. No se distribuye un equivalente de APK ni se requiere cuenta de desarrollador Apple para Web Push de una PWA. [Documentación WebKit](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/).
+
+## Correo complementario opcional
+
+La integración con [Brevo](https://developers.brevo.com/reference/send-transac-email) queda deshabilitada hasta configurar en Railway:
+
+- `BREVO_API_KEY`: secreto de la cuenta Brevo, solo en el servidor.
+- `EMAIL_FROM`: remitente de un dominio propio verificado, por ejemplo `avisos@notificaciones.tu-dominio.com`.
+- `EMAIL_DAILY_LIMIT=300`: máximo de intentos en una ventana de 24 h, incluidos códigos de confirmación; se puede bajar. No acepta valores superiores a 300.
+
+En Brevo, crear la cuenta gratuita, verificar el remitente y [autenticar su dominio](https://help.brevo.com/hc/en-us/articles/12163873383186-Authenticate-your-domain-with-Brevo-Brevo-code-DKIM-DMARC) con los registros DNS que indique Brevo. Usar un subdominio dedicado para no modificar la configuración de correo de otras apps. No agregar estos secretos a GitHub ni al frontend. Luego redeployar Railway y comprobar Cuenta → Notificaciones → Correo adicional. La dirección Hotmail del administrador sigue sirviendo para ingresar; el remitente necesita dominio controlado.
+
+Cada vecino activa el correo confirmando un código de seis dígitos enviado exclusivamente a la dirección de su cuenta. Vence en 10 minutos, admite cinco intentos y los reenvíos tienen una espera de un minuto. El código se guarda hasheado. La baja, la desactivación o un cambio de dirección impiden nuevos envíos a esa dirección. Cerrar sesión no desactiva el correo confirmado; se puede desactivar desde Cuenta.
+
+Solo se encolan avisos nuevos para destinatarios que ya lo activaron: pánico a los demás miembros y alerta a sus destinatarios congelados. Se revalidan permisos y estado antes de cada intento. El mail contiene fecha y enlace autenticado, sin nombre del emisor, casa, GPS ni nota privada. La cola vive en SQLite y vence a los cinco minutos antes de enviar; un mail ya aceptado por Brevo puede llegar más tarde y no se puede retirar. Tres intentos como máximo, clave de idempotencia por envío y límite local conservador. Alcanzar el límite marca `quota_exceeded`, sin conservar alarmas para enviar al día siguiente. Push funciona independientemente.
+
+[El plan gratuito de Brevo](https://help.brevo.com/hc/es/articles/208580669-FAQ-Cu%C3%A1les-son-los-l%C3%ADmites-del-plan-Gratis) tiene 300 emails diarios para toda la cuenta. El dominio puede tener costo y un barrio de 200 casas con varias cuentas puede superar el cupo con una sola alarma. El límite local no conoce envíos de otras aplicaciones de la misma cuenta; usar una cuenta dedicada y revisar el cupo del proveedor. El mail es un complemento y la aceptación no confirma llegada ni lectura.
+
+Los SMS automáticos no se integraron porque se pidió que fueran gratis: [Twilio cobra por segmento hacia Argentina](https://www.twilio.com/en-us/sms/pricing/ar), además de posibles cargos de número y operador. No hay cuenta ni compra de créditos SMS configurada.
 
 ## Presentación y tutoriales en GitHub Pages
 
