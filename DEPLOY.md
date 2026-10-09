@@ -90,3 +90,11 @@ El proveedor puede aceptar un push que el sistema operativo no muestra. Los avis
 Las suscripciones se vinculan a la sesión de siete días: vencimiento, logout o baja detienen nuevos envíos. Volver a ingresar renueva el dispositivo si ya estaba habilitado; verificar y enviar prueba. Esta restricción debe explicarse a los vecinos y revisarse antes de depender del sistema durante periodos largos sin abrir la app.
 
 En iOS se ofrece la web instalada en inicio. No se distribuye un equivalente de APK ni se requiere cuenta de desarrollador Apple para Web Push de una PWA. [Documentación WebKit](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/).
+
+## Presentación y tutoriales en GitHub Pages
+
+Pages puede publicar `/MiBarrio/` y sus tutoriales. El Action `Publicar presentación en Pages` compila Vite con ese prefijo y genera un HTML para cada ruta pública. En Settings → Pages, seleccionar **GitHub Actions** como origen; no publicar `main / (root)` porque contiene código TypeScript sin compilar.
+
+Pages no ejecuta Node, SQLite ni el worker de notificaciones. La aplicación autenticada y su PWA siguen en Railway. Hasta configurar `APP_ORIGIN` en las variables del repositorio, Acceder muestra un aviso de acceso pendiente. Luego, volver a ejecutar el Action de Pages: Acceder apuntará a `APP_ORIGIN/app`. La descarga Android y la instalación iOS se ofrecen desde ese servidor.
+
+El sitio de Pages es público aunque el repositorio sea privado. Solo se publica el build de presentación y capturas ficticias, sin base ni credenciales. Los permisos de vecinos y portería se verifican en el servidor de la app.

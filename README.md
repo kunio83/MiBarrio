@@ -21,7 +21,7 @@ Requiere Chrome instalado. `MIBARRIO_BROWSER=msedge` permite usar Edge; en Linux
 
 ### Qué falta para publicarla y usarla en el barrio
 
-1. **Publicación:** definir dominio/subdominio y destino VPS o Railway, configurar HTTPS y un volumen persistente, y crear el administrador real. El Docker y el ejemplo Nginx sirven presentación, tutoriales y app en el mismo dominio. No se desplegó todavía. GitHub alojará el código; GitHub Pages no ejecuta este backend.
+1. **Publicación:** definir dominio/subdominio y destino VPS o Railway, configurar HTTPS y un volumen persistente, y crear el administrador real. El Docker y el ejemplo Nginx sirven presentación, tutoriales y app en el mismo dominio. No se desplegó todavía. GitHub Pages publica presentación y tutoriales; no ejecuta este backend. La app autenticada requiere Railway/VPS. Ver la sección Pages de DEPLOY.md.
 2. **Avisos con la app cerrada:** Web Push y Firebase Android implementados, con permisos por dispositivo y reintentos persistentes. Falta configurar VAPID/Firebase y probar recepción en teléfonos reales. El entorno local sin proveedor no envía push.
 3. **Cuentas:** recuperación de PIN, verificación de correo y protección adicional de las cuentas privilegiadas. Actualmente no hay proveedor de correo configurado.
 4. **Android:** compilar y firmar una APK estable con JDK 21/SDK 36 y probar sesión, cámara, compartir, GPS y pérdida de conexión en teléfonos reales. El workflow manual de APK está preparado para GitHub.
