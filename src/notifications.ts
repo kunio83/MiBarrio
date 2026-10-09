@@ -7,6 +7,7 @@ export function deviceId() {
   let id = localStorage.getItem('mibarrio-push-device');
   if (!id) { id = crypto.randomUUID(); localStorage.setItem('mibarrio-push-device', id); } return id;
 }
+export const nativePushConfigured = () => import.meta.env.VITE_NATIVE_PUSH_CONFIGURED === 'true';
 export const nativePush = () => Capacitor.getPlatform() === 'android';
 export function webPushSupported() { return window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
 export const optedIn = (user: string) => localStorage.getItem(`mibarrio-push-${user}`) === 'yes';
@@ -34,6 +35,7 @@ async function saveNative() {
 }
 export async function enablePush(config: PushConfig, user: string, prompt = true) {
   if (nativePush()) {
+    if (!nativePushConfigured()) throw new Error('Actualizá MiBarrio para activar notificaciones en este teléfono.');
     if (!config.android) throw new Error('Firebase todavía no está configurado en el servidor.');
     let permission = await PushNotifications.checkPermissions();
     if (permission.receive !== 'granted' && prompt) permission = await PushNotifications.requestPermissions();
@@ -55,7 +57,7 @@ export async function disablePush(user: string) {
   else if ('serviceWorker' in navigator) { const registration = await navigator.serviceWorker.getRegistration('/'); await (await registration?.pushManager.getSubscription())?.unsubscribe(); for (const notification of await registration?.getNotifications() ?? []) notification.close(); }
 }
 export async function nativePushListeners() {
-  if (!nativePush()) return () => {};
+  if (!nativePush() || !nativePushConfigured()) return () => {};
   const received = await PushNotifications.addListener('pushNotificationReceived', () => window.dispatchEvent(new Event('mibarrio-push')));
   const action = await PushNotifications.addListener('pushNotificationActionPerformed', result => {
     const url = String(result.notification.data?.url ?? '/app');

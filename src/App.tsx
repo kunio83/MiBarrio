@@ -1,3 +1,4 @@
+import { AndroidUpdates } from './AndroidUpdates';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ArrowDownLeft, ArrowRight, Bell, Check, CheckCheck, ChevronRight, Clock3, DoorOpen, House, LogOut, MapPin, Plus, Radio, ShieldCheck, Siren as SirenIcon, Users, UserRound, Wifi, WifiOff, X } from 'lucide-react';
 import type { Bootstrap, Incident, IncidentKind, Member, Siren, House as HouseRecord } from '../shared/types';
@@ -196,6 +197,7 @@ function MemberApp() {
     <div className="workspace"><header className="topbar"><Brand /><div className="connection" role="status" aria-label={online ? 'Conectado al servidor' : 'Sin conexión'}>{online ? <Wifi size={17} /> : <WifiOff size={17} />}<span>{online ? 'Conectado' : 'Sin conexión'}</span><span className={`status-dot ${online ? '' : 'offline'}`} /></div></header>
       <main className={`main-content ${tab === 'home' ? 'home-content' : ''}`}>
         <div className="trial-label">{!data.config.demo && data.config.pushReady ? 'Notificaciones disponibles. Activarlas desde Cuenta. Sirenas sin conectar.' : <>Modo prueba · Sin avisos a celulares ni sirenas</>}</div>
+        <AndroidUpdates account={tab === 'account'} />
         {message && <div className="feedback" role="status"><span>{message}</span><button className="icon-button" aria-label="Cerrar mensaje" onClick={() => setMessage('')}><X size={18} /></button></div>}
         {!online && <div className="notice error-text">Sin conexión. No se pueden enviar avisos. <button className="text-button" onClick={() => void refresh()}>Reintentar</button></div>}
         {tab === 'home' && <section className="panic-home" aria-label="Pedir ayuda">

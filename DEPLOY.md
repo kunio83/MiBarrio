@@ -43,7 +43,6 @@ En el repositorio → Settings → Secrets and variables → Actions, agregar **
 | `APP_ORIGIN` | Misma URL que Railway |
 | `RAILWAY_SERVICE_ID` | ID del servicio |
 | `RAILWAY_ENVIRONMENT_ID` | ID del entorno, normalmente production |
-| `ANDROID_RELEASE_ENABLED` | `true` cuando estén completos Firebase y la firma |
 
 Secrets del repositorio:
 
@@ -60,7 +59,7 @@ La firma estable se generó en `data/android-signing/`. Conservar backup privado
 
 `Deploy Railway` ejecuta build y tests, envía el Docker al servicio y comprueba que `/api/status` publique el SHA del commit enviado. Se ejecuta con pushes a `main` que cambien `server`, `shared`, interfaz/recursos de la app, dependencias, Docker o configuración de despliegue. Cambios solo de documentación no lo activan. También puede iniciarse manualmente. Se omite mientras no exista `RAILWAY_SERVICE_ID`.
 
-`Publicar APK Android` compila con JDK 21/SDK 36, firma, conserva el artefacto en GitHub y lo publica por API autenticada. Se puede ejecutar manualmente o después del deploy exitoso con `ANDROID_RELEASE_ENABLED=true`. La web muestra la descarga solo cuando existe un archivo publicado. Los secretos de Firebase Admin permanecen exclusivamente en Railway.
+`pages.yml` genera una APK firmada en cada push a `main` y publica la web, el APK y su manifiesto de versiones juntos en GitHub Pages. Usa JDK 21 y SDK 36. Firebase es opcional para compilar y obligatorio para las notificaciones nativas; al configurarlo se necesita una nueva APK. La app avisa si hay una version superior y Android solicita confirmar su instalacion. Ver `android/README.md`. Los secretos de Firebase Admin permanecen en Railway.
 
 No configurar reglas de aprobación del environment `production` si se quiere despliegue automático sin intervención.
 
@@ -117,7 +116,7 @@ Los SMS automáticos no se integraron porque se pidió que fueran gratis: [Twili
 
 Pages puede publicar `/MiBarrio/` y sus tutoriales. El Action `Publicar presentación en Pages` compila Vite con ese prefijo y genera un HTML para cada ruta pública. En Settings → Pages, seleccionar **GitHub Actions** como origen; no publicar `main / (root)` porque contiene código TypeScript sin compilar.
 
-Pages no ejecuta Node, SQLite ni el worker de notificaciones. La aplicación autenticada y su PWA siguen en Railway. Hasta configurar `APP_ORIGIN` en las variables del repositorio, Acceder muestra un aviso de acceso pendiente. Luego, volver a ejecutar el Action de Pages: Acceder apuntará a `APP_ORIGIN/app`. La descarga Android y la instalación iOS se ofrecen desde ese servidor.
+Pages no ejecuta Node, SQLite ni el worker de notificaciones. La aplicación autenticada y su PWA siguen en Railway. Hasta configurar `APP_ORIGIN` en las variables del repositorio, Acceder muestra un aviso de acceso pendiente. Luego, volver a ejecutar el Action de Pages: Acceder apuntará a `APP_ORIGIN/app`. La descarga Android se publica en Pages; iOS instala la PWA desde el servidor.
 
 El sitio de Pages es público aunque el repositorio sea privado. Solo se publica el build de presentación y capturas ficticias, sin base ni credenciales. Los permisos de vecinos y portería se verifican en el servidor de la app.
 
