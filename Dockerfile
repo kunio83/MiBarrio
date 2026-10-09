@@ -1,4 +1,5 @@
-FROM node:22.22.3-bookworm-slim AS build
+# Docker Official Images mirror avoids shared Docker Hub pull limits on Railway.
+FROM public.ecr.aws/docker/library/node:22.22.3-bookworm-slim AS build
 WORKDIR /app
 RUN corepack enable && corepack prepare pnpm@10.13.1 --activate
 COPY package.json pnpm-lock.yaml ./
@@ -6,7 +7,7 @@ RUN pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm build
 
-FROM node:22.22.3-bookworm-slim AS runtime
+FROM public.ecr.aws/docker/library/node:22.22.3-bookworm-slim AS runtime
 WORKDIR /app
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3001 DATA_DIR=/app/data
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
