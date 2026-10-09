@@ -55,7 +55,7 @@ export function createApp(store: Store, options: { demo?: boolean; name?: string
     res.cookie('mb_session', store.createSession(u.id), { httpOnly: true, sameSite: 'strict', secure: Boolean(options.secureCookie), maxAge: 7 * 86400000, path: '/' });
     res.json({ user: u });
   };
-  app.get('/api/status', (_req, res) => res.json({ name: options.name ?? 'MiBarrio', demo, serviceMode: options.publicOrigin ? 'online' : 'local-pilot', pushReady: store.notificationsEnabled, hardwareReady: false }));
+  app.get('/api/status', (_req, res) => res.json({ name: options.name ?? 'MiBarrio', demo, serviceMode: options.publicOrigin ? 'online' : 'local-pilot', pushReady: store.notificationsEnabled, hardwareReady: false, deployCommit: process.env.DEPLOY_COMMIT ?? null }));
   app.get('/api/demo-accounts', (_req, res) => { if (!demo) fail(404, 'No disponible.'); res.json(store.members().filter(m => m.id.startsWith('demo-'))); });
   app.post('/api/demo-login', (req, res) => {
     if (!demo) fail(404, 'No disponible.');

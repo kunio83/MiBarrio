@@ -2,6 +2,20 @@ name: Deploy Railway
 on:
   push:
     branches: [main]
+    paths:
+      - 'server/**'
+      - 'shared/**'
+      - 'src/**'
+      - 'public/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'index.html'
+      - 'tsconfig.json'
+      - 'vite.config.ts'
+      - 'Dockerfile'
+      - '.dockerignore'
+      - 'railway.json'
+      - '.github/workflows/deploy.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -32,7 +46,9 @@ jobs:
       - name: Verificar configuración
         run: node -e "if (!process.env.RAILWAY_TOKEN || !process.env.RAILWAY_SERVICE_ID || !process.env.RAILWAY_ENVIRONMENT_ID || !process.env.APP_ORIGIN?.startsWith('https://')) process.exit(1)"
       - name: Desplegar web, API y worker
-        run: npx --yes @railway/cli@5.64.1 up --service "$RAILWAY_SERVICE_ID" --environment "$RAILWAY_ENVIRONMENT_ID" --ci
+        run: |
+          npx --yes @railway/cli@5.64.1 variable set DEPLOY_COMMIT="$GITHUB_SHA" --service "$RAILWAY_SERVICE_ID" --environment "$RAILWAY_ENVIRONMENT_ID" --skip-deploys
+          npx --yes @railway/cli@5.64.1 up --service "$RAILWAY_SERVICE_ID" --environment "$RAILWAY_ENVIRONMENT_ID" --ci
       - name: Comprobar servicio publicado
         run: |
-          node --input-type=module -e "for(let i=0;i<30;i++){try{const r=await fetch(process.env.APP_ORIGIN+'/api/status');if(r.ok){console.log('Servicio disponible');process.exit(0)}}catch{}await new Promise(r=>setTimeout(r,5000))}process.exit(1)"
+          node --input-type=module -e "for(let i=0;i<60;i++){try{const r=await fetch(process.env.APP_ORIGIN+'/api/status',{signal:AbortSignal.timeout(10000)});const d=await r.json();if(r.ok&&d.deployCommit===process.env.GITHUB_SHA){console.log('Commit publicado y servicio disponible');process.exit(0)}}catch{}await new Promise(r=>setTimeout(r,5000))}process.exit(1)"

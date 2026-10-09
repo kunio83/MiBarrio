@@ -21,7 +21,7 @@ Variables del servicio:
 | `FCM_SERVICE_ACCOUNT_JSON` | JSON privado de Firebase, en una sola variable |
 | `APK_UPLOAD_TOKEN` | Token generado localmente, compartido con GitHub |
 
-Railway proporciona `PORT`; no fijarlo. No usar `--demo` en producción. Las claves VAPID y el token ya generados están en `data/deploy-secrets.env`, ignorado por Git. Guardar copia privada; no regenerar VAPID con dispositivos inscritos.
+Este servicio usa `PORT=3001`, igual que el puerto configurado en su dominio de Railway. No usar `--demo` en producción. Las claves VAPID y el token ya generados están en `data/deploy-secrets.env`, ignorado por Git. Guardar copia privada; no regenerar VAPID con dispositivos inscritos.
 
 El volumen conserva base, clave de QR, cola y APK. Activar backups del volumen y guardar copias fuera de Railway. [Volúmenes y permisos oficiales](https://docs.railway.com/volumes).
 
@@ -58,7 +58,7 @@ Secrets del repositorio:
 
 La firma estable se generó en `data/android-signing/`. Conservar backup privado del JKS y `credentials.json`: las actualizaciones deben usar esa misma firma. `scripts/github-release-secrets.mjs` carga firma y token desde esos archivos mediante entrada estándar, sin imprimir secretos. Si existe `android/app/google-services.json`, también lo carga.
 
-`Deploy Railway` ejecuta build y tests, envía el Docker al servicio y comprueba `/api/status`. Se omite mientras no exista `RAILWAY_SERVICE_ID`. Puede iniciarse manualmente o con un push a `main`.
+`Deploy Railway` ejecuta build y tests, envía el Docker al servicio y comprueba que `/api/status` publique el SHA del commit enviado. Se ejecuta con pushes a `main` que cambien `server`, `shared`, interfaz/recursos de la app, dependencias, Docker o configuración de despliegue. Cambios solo de documentación no lo activan. También puede iniciarse manualmente. Se omite mientras no exista `RAILWAY_SERVICE_ID`.
 
 `Publicar APK Android` compila con JDK 21/SDK 36, firma, conserva el artefacto en GitHub y lo publica por API autenticada. Se puede ejecutar manualmente o después del deploy exitoso con `ANDROID_RELEASE_ENABLED=true`. La web muestra la descarga solo cuando existe un archivo publicado. Los secretos de Firebase Admin permanecen exclusivamente en Railway.
 
@@ -66,7 +66,7 @@ No configurar reglas de aprobación del environment `production` si se quiere de
 
 ## 4. Primer administrador
 
-Luego del primer deploy, abrir una sesión SSH de Railway dentro del contenedor y ejecutar el bootstrap con `ADMIN_EMAIL`, `ADMIN_NAME` y `ADMIN_PIN` temporales. El PIN debe tener cuatro cifras y cargarse sin publicarlo en el repositorio ni en capturas. El script crea el primer administrador y rechaza una segunda creación. El volumen debe estar montado durante este paso; no usar pre-deploy porque Railway no monta el volumen allí.
+El primer arranque crea el administrador si están configurados `ADMIN_EMAIL`, `ADMIN_NAME` y `ADMIN_PIN`. Si ya existe un administrador activo, no modifica su cuenta ni su PIN. El PIN inicial se genera localmente y queda en `data/admin-access.json` (ignorado por Git). Después de confirmar el ingreso, retirar las tres variables de Railway. No publicarlo en el repositorio ni en capturas. También se puede crear manualmente desde SSH con el comando siguiente, que rechaza una segunda creación. No usar pre-deploy porque Railway no monta el volumen allí.
 
 ```sh
 node --import tsx server/bootstrap.ts
@@ -98,3 +98,13 @@ Pages puede publicar `/MiBarrio/` y sus tutoriales. El Action `Publicar presenta
 Pages no ejecuta Node, SQLite ni el worker de notificaciones. La aplicación autenticada y su PWA siguen en Railway. Hasta configurar `APP_ORIGIN` en las variables del repositorio, Acceder muestra un aviso de acceso pendiente. Luego, volver a ejecutar el Action de Pages: Acceder apuntará a `APP_ORIGIN/app`. La descarga Android y la instalación iOS se ofrecen desde ese servidor.
 
 El sitio de Pages es público aunque el repositorio sea privado. Solo se publica el build de presentación y capturas ficticias, sin base ni credenciales. Los permisos de vecinos y portería se verifican en el servidor de la app.
+
+## Servicio configurado
+
+- Proyecto: [MiBarrio en Railway](https://railway.com/project/5e76178d-f924-487f-9435-612dda6827d9).
+- Servicio: `mibarrio-api`, entorno `production`, una réplica, sin suspensión.
+- Dominio: `https://mibarrio-api-production.up.railway.app`.
+- Volumen: `/app/data` (SQLite, clave QR, cola y APK).
+- VAPID y token de publicación de APK configurados; Firebase Android requiere su cuenta de servicio.
+- El Project Token de Railway debe crearse desde el panel y guardarse en GitHub como `RAILWAY_TOKEN`: la sesión OAuth del CLI rechazó su creación con `Not Authorized`.
+- `APP_ORIGIN` de GitHub debe apuntar al dominio de arriba. Después de publicar la API, volver a ejecutar Pages para conectar Acceder.

@@ -5,6 +5,7 @@ import { createApp } from './app.js';
 import { Store } from './store.js';
 import { Notifications } from './notifications.js';
 import { pushProvider } from './push-provider.js';
+import { bootstrapAdmin } from './bootstrap-admin.js';
 
 const demo = process.argv.includes('--demo');
 const host = process.env.HOST ?? '127.0.0.1';
@@ -15,6 +16,10 @@ mkdirSync(dataDir, { recursive: true });
 const store = new Store(resolve(dataDir, demo ? 'pilot.sqlite' : 'mibarrio.sqlite'), demo);
 const publicOrigin = process.env.APP_ORIGIN ? new URL(process.env.APP_ORIGIN).origin : undefined;
 if (!['127.0.0.1', 'localhost', '::1'].includes(host) && !publicOrigin?.startsWith('https://')) throw new Error('Para exponer el servidor, configurá APP_ORIGIN con la URL HTTPS pública.');
+if (!demo && (process.env.ADMIN_EMAIL || process.env.ADMIN_PIN)) {
+  if (bootstrapAdmin(store, { email: process.env.ADMIN_EMAIL, pin: process.env.ADMIN_PIN, name: process.env.ADMIN_NAME ?? 'Administración' })) console.log('Primera cuenta administradora creada.');
+  delete process.env.ADMIN_PIN;
+}
 const notifications = new Notifications(store, pushProvider());
 const app = createApp(store, { demo, name: process.env.APP_NAME ?? 'MiBarrio', publicOrigin, secureCookie: publicOrigin?.startsWith('https://'), notifications, releaseDir: resolve(dataDir, 'releases'), apkUploadToken: process.env.APK_UPLOAD_TOKEN });
 app.get('/sw.js', (_req, res) => { res.set('Cache-Control', 'no-cache'); res.sendFile(resolve('dist/sw.js')); });
