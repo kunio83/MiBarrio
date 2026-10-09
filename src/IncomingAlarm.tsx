@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Bell, Siren, Volume2, VolumeX } from 'lucide-react';
 import type { Incident } from '../shared/types';
-import { alarmSoundEnabled, playAlarmTone, stopAlarmSound, unlockAlarmSound } from './alarm-sound';
+import { playAlarmTone, stopAlarmSound, unlockAlarmSound } from './alarm-sound';
 
 const previewIncident: Incident = { id: 'local-alarm-preview', kind: 'panic', audience: 'private', status: 'open', creator: { id: 'local-preview', name: 'Solo este dispositivo', house: '', role: 'porter', active: true }, createdAt: '', updatedAt: '', note: '', claimedBy: null, recipients: [], acknowledgedBy: [], position: null, positionReceivedAt: null, tracking: null, events: [] };
 
@@ -36,24 +36,22 @@ export function IncomingAlarm({ incidents, userId, busy, onOpen, onAck }: { inci
   }, [incident?.id, panic]);
   useEffect(() => {
     if (!incident || muted) { stopAlarmSound(); navigator.vibrate?.(0); return; }
-    let count = 0;
     const signal = () => {
-      if (document.visibilityState !== 'visible') return;
-      if (count++ >= 20) return;
-      if (alarmSoundEnabled(userId)) setSoundReady(playAlarmTone(panic));
-      navigator.vibrate?.(panic ? [350, 150, 350] : [200]);
+      setSoundReady(playAlarmTone(panic));
+      if (document.visibilityState === 'visible') navigator.vibrate?.(panic ? [350, 150, 350] : [200]);
     };
+    window.addEventListener('mibarrio-audio-state', signal);
     signal(); const timer = setInterval(signal, 3000);
-    return () => { clearInterval(timer); stopAlarmSound(); navigator.vibrate?.(0); };
+    return () => { window.removeEventListener('mibarrio-audio-state', signal); clearInterval(timer); stopAlarmSound(); navigator.vibrate?.(0); };
   }, [incident?.id, muted, userId, panic]);
   if (!incident) return null;
   async function sound() {
-    try { await unlockAlarmSound(userId); setMuted(false); setSoundReady(playAlarmTone(panic)); setError(''); }
+    try { await unlockAlarmSound(); setMuted(false); setSoundReady(playAlarmTone(panic)); setError(''); }
     catch (e) { setError((e as Error).message); }
   }
   return <aside ref={banner} className={`incoming-alarm ${panic ? 'panic' : 'alert'}`} role="alert" aria-label={panic ? 'Pánico activo' : 'Alerta recibida'}>
     <div className="incoming-alarm-heading">{panic ? <Siren size={28} /> : <Bell size={28} />}<div><strong>{incident.id === previewIncident.id ? 'PRUEBA DE ALARMA' : own ? 'PÁNICO ACTIVADO' : panic ? 'PÁNICO EN EL BARRIO' : 'ALERTA RECIBIDA'}</strong><span>{own ? `Tu aviso · ${incident.recipients.length} destinatarios` : incident.creator.name}{!own && incident.id !== previewIncident.id && <> · {incident.creator.role === 'porter' ? 'Portería' : `Casa ${incident.creator.house}`}</>}{pending.length > 1 ? ` · ${pending.length} avisos pendientes` : ''}</span></div></div>
-    <div className="incoming-alarm-actions">{incident.id === previewIncident.id ? <button onClick={() => setPreview(false)}>Terminar prueba</button> : <><button onClick={() => onOpen(incident.id)}>Ver aviso</button>{!own && <button disabled={busy} onClick={() => onAck(incident.id)}>Confirmar lectura</button>}</>}<button onClick={() => { if (!muted && soundReady) { setMuted(true); stopAlarmSound(); navigator.vibrate?.(0); } else void sound(); }}>{!muted && soundReady ? <><VolumeX size={16} />Silenciar</> : <><Volume2 size={16} />Activar sonido</>}</button></div>
-    {error && <small>{error}</small>}
+    <div className="incoming-alarm-actions">{incident.id === previewIncident.id ? <button onClick={() => setPreview(false)}>Terminar prueba</button> : <><button onClick={() => onOpen(incident.id)}>Ver aviso</button>{!own && <button disabled={busy} onClick={() => onAck(incident.id)}>Confirmar lectura</button>}</>}<button data-alarm-audio-control onClick={() => { if (!muted && soundReady) { setMuted(true); stopAlarmSound(); navigator.vibrate?.(0); } else void sound(); }}>{!muted && soundReady ? <><VolumeX size={16} />Silenciar</> : <><Volume2 size={16} />Activar sonido</>}</button></div>
+    {error ? <small>{error}</small> : !muted && !soundReady && <small>Tocá Activar sonido: el navegador está bloqueando la sirena.</small>}
   </aside>;
 }

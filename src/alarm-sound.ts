@@ -1,23 +1,37 @@
 let audio: AudioContext | null = null;
-const playing = new Set<OscillatorNode>();
-export const alarmSoundEnabled = (user: string) => localStorage.getItem(`mibarrio-alarm-sound-${user}`) === 'yes';
-export async function unlockAlarmSound(user: string) {
+let active: { panic: boolean; stop: () => void } | null = null;
+
+export async function unlockAlarmSound() {
   if (!('AudioContext' in window)) throw new Error('Este navegador no admite sonido de alarma.');
-  audio ??= new AudioContext();
-  await audio.resume();
-  if (audio.state !== 'running') throw new Error('El navegador no habilitó el sonido. Tocá nuevamente para activarlo.');
-  localStorage.setItem(`mibarrio-alarm-sound-${user}`, 'yes');
+  if (!audio || audio.state === 'closed') {
+    audio = new AudioContext();
+    audio.onstatechange = () => window.dispatchEvent(new Event('mibarrio-audio-state'));
+  }
+  if (audio.state !== 'running') await audio.resume();
+  if (audio.state !== 'running') throw new Error('Tocá Activar sonido para habilitar la sirena.');
+  window.dispatchEvent(new Event('mibarrio-audio-state'));
 }
-export function disableAlarmSound(user: string) { localStorage.removeItem(`mibarrio-alarm-sound-${user}`); stopAlarmSound(); }
-export function stopAlarmSound() { for (const oscillator of playing) { try { oscillator.stop(); } catch { /* Already stopped. */ } } playing.clear(); }
+
+export function stopAlarmSound() { active?.stop(); active = null; }
+
+// Pitch modulation runs continuously, without timer gaps or a one-minute cutoff.
 export function playAlarmTone(panic = true) {
   if (!audio || audio.state !== 'running') return false;
-  const oscillator = audio.createOscillator(), gain = audio.createGain(), start = audio.currentTime;
-  oscillator.type = 'triangle'; oscillator.frequency.setValueAtTime(panic ? 650 : 520, start);
-  oscillator.frequency.linearRampToValueAtTime(panic ? 1100 : 700, start + .3);
-  oscillator.frequency.linearRampToValueAtTime(panic ? 650 : 520, start + .6);
-  gain.gain.setValueAtTime(0, start); gain.gain.linearRampToValueAtTime(.12, start + .04); gain.gain.setValueAtTime(.12, start + .5); gain.gain.linearRampToValueAtTime(0, start + .65);
-  oscillator.connect(gain); gain.connect(audio.destination); playing.add(oscillator);
-  oscillator.onended = () => { playing.delete(oscillator); oscillator.disconnect(); gain.disconnect(); };
-  oscillator.start(start); oscillator.stop(start + .7); return true;
+  if (active?.panic === panic) return true;
+  stopAlarmSound();
+  const tone = audio.createOscillator(), sweep = audio.createOscillator();
+  const depth = audio.createGain(), volume = audio.createGain();
+  tone.type = 'triangle'; tone.frequency.value = panic ? 875 : 610;
+  sweep.type = 'sine'; sweep.frequency.value = panic ? .8 : .5;
+  depth.gain.value = panic ? 225 : 90;
+  volume.gain.setValueAtTime(0, audio.currentTime);
+  volume.gain.linearRampToValueAtTime(panic ? .22 : .12, audio.currentTime + .08);
+  sweep.connect(depth); depth.connect(tone.frequency);
+  tone.connect(volume); volume.connect(audio.destination);
+  tone.start(); sweep.start();
+  active = { panic, stop: () => {
+    tone.stop(); sweep.stop();
+    tone.disconnect(); sweep.disconnect(); depth.disconnect(); volume.disconnect();
+  } };
+  return true;
 }

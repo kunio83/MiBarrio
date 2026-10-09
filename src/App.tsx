@@ -12,7 +12,7 @@ import { PublicSite } from './PublicSite';
 import { NotificationSettings } from './NotificationSettings';
 import { enablePush, optedIn, type PushConfig } from './notifications';
 import { IncomingAlarm } from './IncomingAlarm';
-import { alarmSoundEnabled, unlockAlarmSound } from './alarm-sound';
+import { unlockAlarmSound } from './alarm-sound';
 
 const initials = (name: string) => name.split(' ').slice(0, 2).map(s => s[0]).join('');
 const roleLabel = (u: Member) => u.role === 'porter' ? 'Portería' : u.role === 'admin' ? 'Administración' : `Casa ${u.house}`;
@@ -55,6 +55,7 @@ function Login({ onLogin }: { onLogin: () => void }) {
   }, [token]);
   async function submit(e: FormEvent) {
     e.preventDefault(); setBusy(true); setError('');
+    void unlockAlarmSound().catch(() => {});
     try {
       await api(token ? '/register' : '/login', 'POST', token ? { token, email, pin } : { email, pin });
       if (token) history.replaceState({}, '', '/app');
@@ -63,6 +64,7 @@ function Login({ onLogin }: { onLogin: () => void }) {
   }
   async function demoLogin(id: string) {
     setBusy(true); setError('');
+    void unlockAlarmSound().catch(() => {});
     try { await api('/demo-login', 'POST', { id }); onLogin(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   return <div className="login-page"><div className="login-story"><Brand /><span className="eyebrow">CARLOS SPEGAZZINI · EZEIZA</span><h1>Tu barrio,<br />más cerca.</h1><p>Una comunidad conectada.<br />Vecinos que se acompañan.</p><Neighborhood /><div className="story-foot"><ShieldCheck size={18} /> Nos cuidamos entre todos</div></div>
@@ -110,9 +112,13 @@ function MemberApp() {
   useEffect(() => { void refresh(); }, [refresh]);
   useEffect(() => {
     const id = data?.user.id; if (!id) return;
-    const unlock = () => { if (alarmSoundEnabled(id)) void unlockAlarmSound(id).catch(() => {}); };
-    document.addEventListener('pointerdown', unlock, { passive: true }); document.addEventListener('keydown', unlock);
-    return () => { document.removeEventListener('pointerdown', unlock); document.removeEventListener('keydown', unlock); };
+    const unlock = (event?: Event) => {
+      if (event?.target instanceof Element && event.target.closest('[data-alarm-audio-control]')) return;
+      void unlockAlarmSound().catch(() => {});
+    };
+    unlock();
+    document.addEventListener('pointerdown', unlock, { passive: true }); document.addEventListener('pointerup', unlock, { passive: true }); document.addEventListener('keydown', unlock);
+    return () => { document.removeEventListener('pointerdown', unlock); document.removeEventListener('pointerup', unlock); document.removeEventListener('keydown', unlock); };
   }, [data?.user.id]);
   useEffect(() => { const userId = data?.user.id; if (userId && optedIn(userId)) void api<PushConfig>('/notifications/config').then(config => enablePush(config, userId, false)).catch(e => setMessage(`Notificaciones: ${e.message}`)); }, [data?.user.id]);
   useEffect(() => { const update = () => void refresh(); window.addEventListener('mibarrio-push', update); window.addEventListener('mibarrio-open-notification', update); return () => { window.removeEventListener('mibarrio-push', update); window.removeEventListener('mibarrio-open-notification', update); }; }, [refresh]);

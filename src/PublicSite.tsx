@@ -8,7 +8,7 @@ function Logo() { return <a className="site-logo" href={siteUrl('/')} aria-label
 const features = [
   { icon: Siren, title: 'Ayuda comunitaria', text: 'Un pánico para todos los miembros activos. Confirmación de lectura, un vecino que coordina y un historial del incidente.' },
   { icon: Bell, title: 'Tu círculo de confianza', text: 'Alertas privadas para las personas que elegís. Cada aviso conserva sus destinatarios, aunque después cambies tus contactos.' },
-  { icon: Bell, title: 'Alarmas visibles y audibles', text: 'Pantalla roja para pánicos, sonido activable y confirmación de lectura. Push con la app cerrada al habilitar el dispositivo; correo adicional si el barrio configura su proveedor.' },
+  { icon: Bell, title: 'Alarmas visibles y audibles', text: 'Pantalla roja para pánicos, sirena automática y confirmación de lectura. Push con la app cerrada al habilitar el dispositivo; correo adicional si el barrio configura su proveedor.' },
   { icon: MapPin, title: 'Ubicación compartida', text: 'Un punto GPS o una sesión de hasta una hora, con tu permiso. Podés detenerla. Las actualizaciones requieren la app visible.' },
   { icon: DoorOpen, title: 'Visitas, con autorización', text: 'Invitaciones con QR, horario y patente opcional. Portería verifica la identidad y registra un ingreso y su salida.' },
   { icon: House, title: 'Cada casa en el mapa', text: 'Un padrón flexible, ubicaciones que carga administración e importación desde Excel. Varias cuentas por vivienda.' },
