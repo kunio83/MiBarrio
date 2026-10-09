@@ -1,8 +1,8 @@
-import { randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import type { Express, Request } from 'express';
 import { z } from 'zod';
 import type { Member } from '../shared/types.js';
-import { Store, now, tokenHash } from './store.js';
+import { Store, now } from './store.js';
 import type { EmailSender } from './email-provider.js';
 
 export class EmailNotifications {
@@ -23,7 +23,7 @@ export class EmailNotifications {
   start() { if (!this.store.emailEnabled) return; const tick = () => void this.drain().catch(() => console.error('No se pudo procesar la cola de correo.')); tick(); this.timer = setInterval(tick, 2000); }
   async stop() { clearInterval(this.timer); while (this.running) await new Promise(r => setTimeout(r, 50)); }
   private recipient(id: string) {
-    return this.store.get('SELECT m.email FROM members m JOIN email_preferences p ON p.member_id=m.id WHERE m.id=? AND m.active=1 AND p.enabled=1 AND p.verified_at IS NOT NULL AND p.email=m.email', id);
+    return this.store.get('SELECT m.email FROM members m LEFT JOIN email_preferences p ON p.member_id=m.id WHERE m.id=? AND m.active=1 AND COALESCE(p.enabled,1)=1 AND (p.member_id IS NULL OR p.email=m.email)', id);
   }
   async drain() {
     if (this.running || !this.store.emailEnabled) return; this.running = true;
@@ -51,32 +51,20 @@ export class EmailNotifications {
   }
 }
 
-export function registerEmailNotifications(app: Express, store: Store, service: EmailNotifications | undefined, user: (req: Request) => Member, fail: (status: number, message: string) => never) {
+export function registerEmailNotifications(app: Express, store: Store, user: (req: Request) => Member) {
   const address = (id: string) => String(store.get('SELECT email FROM members WHERE id=?', id)!.email);
   app.get('/api/notifications/email', (req, res) => {
-    const u = user(req), email = address(u.id), row = store.get('SELECT * FROM email_preferences WHERE member_id=? AND email=?', u.id, email);
-    res.json({ available: store.emailEnabled, email, enabled: !!row?.enabled, verified: !!row?.verified_at, pending: !!row?.code_hash && String(row.code_expires_at) > now(), last: store.get('SELECT status,created_at FROM email_jobs WHERE recipient_id=? ORDER BY created_at DESC LIMIT 1', u.id) ?? null });
+    const u = user(req), email = address(u.id), row = store.get('SELECT * FROM email_preferences WHERE member_id=?', u.id);
+    res.json({ available: store.emailEnabled, email, enabled: !row || (!!row.enabled && row.email === email), last: store.get('SELECT status,created_at FROM email_jobs WHERE recipient_id=? ORDER BY created_at DESC LIMIT 1', u.id) ?? null });
   });
-  app.post('/api/notifications/email/request-code', async (req, res, next) => {
-    try {
-      const u = user(req); if (!store.emailEnabled || !service) fail(503, 'El correo todavía no está configurado.');
-      const row = store.get('SELECT requested_at FROM email_preferences WHERE member_id=?', u.id);
-      if (row?.requested_at && Date.parse(String(row.requested_at)) > Date.now()-60000) fail(429, 'Esperá un minuto antes de pedir otro código.');
-      if (!service!.reserve()) fail(429, 'Se alcanzó el límite gratuito de correo. Probá más tarde; push sigue disponible.');
-      const email = address(u.id), code = String(randomInt(0,1000000)).padStart(6,'0');
-      store.run('INSERT INTO email_preferences (member_id,email,code_hash,code_expires_at,requested_at) VALUES (?,?,?,?,?) ON CONFLICT(member_id) DO UPDATE SET enabled=CASE WHEN email_preferences.email=excluded.email THEN email_preferences.enabled ELSE 0 END,verified_at=CASE WHEN email_preferences.email=excluded.email THEN email_preferences.verified_at ELSE NULL END,email=excluded.email,code_hash=excluded.code_hash,code_expires_at=excluded.code_expires_at,requested_at=excluded.requested_at,attempts=0', u.id, email, tokenHash(`${u.id}:${email}:${code}`), new Date(Date.now()+600000).toISOString(), now());
-      try { await service!.sender.send({ to: email, subject: 'Confirmá los avisos por correo · MiBarrio', text: `Tu código para activar avisos por correo es: ${code}\nVence en 10 minutos. Ingresalo en Cuenta → Notificaciones. No lo compartas. Si no lo pediste, ignorá este mensaje.`, key: randomUUID() }); }
-      catch { fail(503, 'No se pudo enviar el código. Revisá el servicio de correo y volvé a intentar en un minuto.'); }
-      res.status(202).json({ status: 'code_sent' });
-    } catch (error) { next(error); }
-  });
-  app.post('/api/notifications/email/verify', (req, res) => {
-    const u = user(req), { code } = z.object({ code: z.string().regex(/^\d{6}$/) }).strict().parse(req.body);
-    const email = address(u.id), row = store.get('SELECT * FROM email_preferences WHERE member_id=? AND email=?', u.id, email);
-    if (!row?.code_hash || String(row.code_expires_at) <= now() || Number(row.attempts) >= 5) fail(422, 'Pedí un código nuevo.');
-    if (!timingSafeEqual(Buffer.from(tokenHash(`${u.id}:${email}:${code}`)), Buffer.from(String(row!.code_hash)))) { store.run('UPDATE email_preferences SET attempts=attempts+1 WHERE member_id=?', u.id); fail(422, 'Código incorrecto.'); }
-    store.run('UPDATE email_preferences SET enabled=1,verified_at=?,code_hash=NULL,code_expires_at=NULL,attempts=0 WHERE member_id=?', now(), u.id);
+  app.post('/api/notifications/email', (req, res) => {
+    const u = user(req); z.object({}).strict().parse(req.body ?? {});
+    store.run('INSERT INTO email_preferences (member_id,email,enabled) VALUES (?,?,1) ON CONFLICT(member_id) DO UPDATE SET email=excluded.email,enabled=1', u.id, address(u.id));
     res.json({ enabled: true });
   });
-  app.delete('/api/notifications/email', (req, res) => { const u = user(req); store.run('UPDATE email_preferences SET enabled=0,code_hash=NULL,code_expires_at=NULL WHERE member_id=?', u.id); res.json({ enabled: false }); });
+  app.delete('/api/notifications/email', (req, res) => {
+    const u = user(req);
+    store.run('INSERT INTO email_preferences (member_id,email,enabled) VALUES (?,?,0) ON CONFLICT(member_id) DO UPDATE SET email=excluded.email,enabled=0', u.id, address(u.id));
+    res.json({ enabled: false });
+  });
 }

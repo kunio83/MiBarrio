@@ -50,7 +50,7 @@ export function createApp(store: Store, options: { demo?: boolean; name?: string
   const admin = (req: Request) => { const u = user(req); if (u.role !== 'admin') fail(403, 'Solo administración puede realizar esta acción.'); return u; };
   registerVisits(app, store, user, fail);
   registerNotifications(app, store, options.notifications, user, fail, cookie);
-  registerEmailNotifications(app, store, options.emailNotifications, user, fail);
+  registerEmailNotifications(app, store, user);
   const access = (req: Request) => { const u = user(req); const id = String(req.params.id); if (!store.canRead(id, u)) fail(404, 'Incidente no disponible.'); return { u, id, incident: store.incident(id) }; };
   const owner = (req: Request) => { const r = access(req); if (r.incident.creator.id !== r.u.id) fail(403, 'Solo quien emitió el incidente puede realizar esta acción.'); return r; };
   const login = (res: express.Response, u: Member) => {
@@ -234,7 +234,9 @@ export function createApp(store: Store, options: { demo?: boolean; name?: string
     if (!r) fail(404, 'La invitación venció o ya se utilizó.'); res.json(r);
   });
   app.post('/api/register', (req, res) => {
-    const { token, email, pin } = z.object({ token: text(100), email: z.string().trim().email().max(254).transform(s => s.toLowerCase()), pin: z.string().regex(/^\d{4}$/) }).strict().parse(req.body);
+    const emailField = z.string().trim().email().max(254).transform(s => s.toLowerCase());
+    const { token, email, pin } = z.object({ token: text(100), email: emailField, emailConfirmation: emailField, pin: z.string().regex(/^\d{4}$/) }).strict()
+      .refine(body => body.email === body.emailConfirmation, { message: 'Los correos no coinciden.', path: ['emailConfirmation'] }).parse(req.body);
     const id = randomUUID();
     const hash = passwordHash(pin);
     store.transaction(() => {
@@ -243,6 +245,7 @@ export function createApp(store: Store, options: { demo?: boolean; name?: string
       if (invite.role === 'resident' && store.houses().length && !store.get('SELECT code FROM houses WHERE code=?', String(invite.house))) fail(422, 'La casa de esta invitación no está en el padrón. Consultá a administración.');
       if (store.get('SELECT id FROM members WHERE email=?', email)) fail(409, 'No se pudo crear esta cuenta. Consultá a administración.');
       store.run('INSERT INTO members VALUES (?,?,?,?,?,?,1)', id, String(invite.name), String(invite.house), String(invite.role), email, hash);
+      store.run('INSERT INTO email_preferences (member_id,email,enabled) VALUES (?,?,1)', id, email);
       store.run('UPDATE invitations SET used_at=? WHERE token_hash=?', now(), tokenHash(token));
       store.audit(String(invite.created_by), 'member_registered', id);
     }); login(res, store.member(id)!);

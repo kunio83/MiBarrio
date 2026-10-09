@@ -194,15 +194,17 @@ test('sirenas no verificadas, opt-in propio y sin comandos físicos', async () =
 });
 test('invitación crea cuenta con PIN de cuatro dígitos y es de un solo uso', async () => {
   const a = await as('admin'); const token = await invite(a);
-  const registration = { token, email: 'nuevo@example.com', pin: '4287' };
+  const registration = { token, email: 'nuevo@example.com', emailConfirmation: ' NUEVO@example.com ', pin: '4287' };
   assert.equal((await req('/api/register', '', 'POST', { ...registration, pin: '123' })).status, 422);
+  assert.equal((await req('/api/register', '', 'POST', { ...registration, emailConfirmation: 'otro@example.com' })).status, 422);
+  assert.equal((await req('/api/register', '', 'POST', { token, email: registration.email, pin: registration.pin })).status, 422);
   const created = await req('/api/register', '', 'POST', registration); assert.equal(created.status, 200);
   assert.equal((await req('/api/register', '', 'POST', registration)).status, 404);
   assert.equal((await req('/api/login', '', 'POST', { email: 'NUEVO@example.com', pin: '4287' })).status, 200);
 });
 test('cinco PIN incorrectos bloquean la cuenta temporalmente en la base', async () => {
   const a = await as('admin'); const token = await invite(a);
-  await req('/api/register', '', 'POST', { token, email: 'lock@example.com', pin: '9631' });
+  await req('/api/register', '', 'POST', { token, email: 'lock@example.com', emailConfirmation: 'lock@example.com', pin: '9631' });
   for (let i = 0; i < 5; i++) assert.equal((await req('/api/login', '', 'POST', { email: 'lock@example.com', pin: '0000' })).status, 401);
   assert.equal((await req('/api/login', '', 'POST', { email: 'lock@example.com', pin: '9631' })).status, 429);
   assert.equal(store.get('SELECT failed FROM login_limits')?.failed, 5);

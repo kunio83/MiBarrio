@@ -134,8 +134,7 @@ export class Store {
       CREATE INDEX IF NOT EXISTS push_pending ON push_events(status,expires_at);
       CREATE TABLE IF NOT EXISTS email_preferences (
         member_id TEXT PRIMARY KEY REFERENCES members(id), email TEXT NOT NULL,
-        enabled INTEGER NOT NULL DEFAULT 0, verified_at TEXT, code_hash TEXT, code_expires_at TEXT,
-        attempts INTEGER NOT NULL DEFAULT 0, requested_at TEXT
+        enabled INTEGER NOT NULL DEFAULT 1
       );
       CREATE TABLE IF NOT EXISTS email_jobs (
         id TEXT PRIMARY KEY, incident_id TEXT NOT NULL REFERENCES incidents(id), recipient_id TEXT NOT NULL REFERENCES members(id),
@@ -155,6 +154,20 @@ export class Store {
     if (!this.get("SELECT name FROM app_secrets WHERE name='visit_pass'")) {
       if (this.get('SELECT id FROM visits LIMIT 1')) throw new Error('Falta la clave de pases de visitas. Restaurá un backup completo.');
       this.run('INSERT INTO app_secrets VALUES (?,?)', 'visit_pass', randomBytes(32).toString('hex'));
+    }
+    // Preserve explicit opt-outs while removing the old verification workflow.
+    if (this.all('PRAGMA table_info(email_preferences)').some(r => r.name === 'verified_at')) {
+      this.transaction(() => this.db.exec(`
+        ALTER TABLE email_preferences RENAME TO email_preferences_legacy;
+        CREATE TABLE email_preferences (
+          member_id TEXT PRIMARY KEY REFERENCES members(id), email TEXT NOT NULL,
+          enabled INTEGER NOT NULL DEFAULT 1
+        );
+        INSERT INTO email_preferences (member_id,email,enabled)
+          SELECT member_id,email,CASE WHEN enabled=0 AND verified_at IS NOT NULL THEN 0 ELSE 1 END
+          FROM email_preferences_legacy;
+        DROP TABLE email_preferences_legacy;
+      `));
     }
     if (demo) this.seed();
   }
@@ -245,7 +258,7 @@ export class Store {
     for (const r of this.all('SELECT p.member_id FROM participants p JOIN members m ON m.id=p.member_id WHERE p.incident_id=? AND m.active=1', id)) {
       this.run('INSERT OR IGNORE INTO outbox VALUES (?,?,?,?,?,?)', randomUUID(), id, String(r.member_id), event, this.notificationsEnabled ? 'queued' : 'local_only', now());
       this.notify('incident', id, String(r.member_id), event);
-      if (event === 'created' && this.emailEnabled && this.get('SELECT p.member_id FROM email_preferences p JOIN members m ON m.id=p.member_id WHERE p.member_id=? AND p.enabled=1 AND p.verified_at IS NOT NULL AND p.email=m.email', String(r.member_id))) {
+      if (event === 'created' && this.emailEnabled && this.get('SELECT m.id FROM members m LEFT JOIN email_preferences p ON p.member_id=m.id WHERE m.id=? AND m.active=1 AND COALESCE(p.enabled,1)=1 AND (p.member_id IS NULL OR p.email=m.email)', String(r.member_id))) {
         const time = now();
         this.run('INSERT OR IGNORE INTO email_jobs (id,incident_id,recipient_id,created_at,expires_at,next_attempt_at) VALUES (?,?,?,?,?,?)', randomUUID(), id, String(r.member_id), time, new Date(Date.now() + 300000).toISOString(), time);
       }

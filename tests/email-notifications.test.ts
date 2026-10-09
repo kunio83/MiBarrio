@@ -1,6 +1,8 @@
 import test, { beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Server } from 'node:http';
 import { Store, now } from '../server/store.js';
 import { createApp } from '../server/app.js';
@@ -13,10 +15,8 @@ async function req(path: string, cookie = '', method = 'GET', body?: unknown) {
   return { status: response.status, body: await response.json(), cookie: response.headers.get('set-cookie')?.split(';')[0] ?? '' };
 }
 async function as(id: string) { return (await req('/demo-login', '', 'POST', { id: `demo-${id}` })).cookie; }
-async function verify(cookie: string) {
-  assert.equal((await req('/notifications/email/request-code', cookie, 'POST')).status, 202);
-  const code = sent.at(-1)!.text.match(/\b\d{6}\b/)![0];
-  assert.equal((await req('/notifications/email/verify', cookie, 'POST', { code })).status, 200); return code;
+async function enable(cookie: string) {
+  assert.equal((await req('/notifications/email', cookie, 'POST')).status, 200);
 }
 async function incident(cookie: string, kind = 'alert', recipients = ['demo-martin']) {
   const r = await req('/incidents', cookie, 'POST', { kind, recipients, note: 'SECRETO DEL VECINO', requestKey: randomUUID() }); assert.equal(r.status, 201); return r.body;
@@ -29,48 +29,77 @@ beforeEach(async () => {
 });
 afterEach(async () => { await service.stop(); server.closeAllConnections(); await new Promise<void>(r=>server.close(()=>r())); store.close(); });
 
-test('correo exige sesión, confirma solo la dirección de la cuenta y el código es de un solo uso', async () => {
+test('correo automático exige sesión, no envía códigos y permite activar o desactivar solo la cuenta propia', async () => {
   assert.equal((await req('/notifications/email')).status,401);
-  const m=await as('martin'); const code=await verify(m);
-  const status=(await req('/notifications/email',m)).body; assert(status.enabled && status.verified);
-  assert.equal(sent[0].to,store.get('SELECT email FROM members WHERE id=?','demo-martin')!.email);
-  assert(!JSON.stringify(store.get('SELECT * FROM email_preferences')).includes(code));
-  assert.equal((await req('/notifications/email/verify',m,'POST',{code})).status,422);
-  assert.equal((await req('/notifications/email/request-code',m,'POST')).status,429);
-});
-test('códigos vencidos y cinco intentos incorrectos no habilitan correo',async()=>{
-  const m=await as('martin');await req('/notifications/email/request-code',m,'POST');const valid=sent.at(-1)!.text.match(/\b\d{6}\b/)![0];const code=valid==='111111'?'222222':'111111';
-  for(let i=0;i<5;i++)assert.equal((await req('/notifications/email/verify',m,'POST',{code})).status,422);
-  assert.equal((await req('/notifications/email/verify',m,'POST',{code:valid})).status,422);
+  assert.equal((await req('/notifications/email','','POST')).status,401);
+  const m=await as('martin');
+  assert.equal((await req('/notifications/email',m)).body.enabled,true);
+  assert.equal((await req('/notifications/email',m,'DELETE')).status,200);
   assert.equal((await req('/notifications/email',m)).body.enabled,false);
-  store.run('UPDATE email_preferences SET attempts=0,code_expires_at=?',new Date(Date.now()-1000).toISOString());
-  assert.equal((await req('/notifications/email/verify',m,'POST',{code:valid})).status,422);
+  assert.equal((await req('/notifications/email',m,'POST',{email:'otro@example.com'})).status,422);
+  await enable(m); assert.equal((await req('/notifications/email',m)).body.enabled,true);
+  assert.equal(sent.length,0);
+  assert.equal((await req('/notifications/email/request-code',m,'POST')).status,404);
+  assert.equal((await req('/notifications/email/verify',m,'POST',{code:'123456'})).status,404);
 });
+
+test('una invitación activa el correo al registrar, sin consumo del cupo ni comprobación adicional',async()=>{
+  const admin=await as('admin');
+  const invite=await req('/admin/invitations',admin,'POST',{name:'Vecina',house:'1',role:'resident'});
+  assert.equal(invite.status,201);
+  const registered=await req('/register','','POST',{token:invite.body.token,email:'vecina@example.com',emailConfirmation:' VECINA@example.com ',pin:'7854'});
+  assert.equal(registered.status,200);
+  assert.equal((await req('/notifications/email',registered.cookie)).body.enabled,true);
+  assert.equal(sent.length,0);assert.equal(store.get('SELECT COUNT(*) n FROM email_send_budget')!.n,0);
+});
+
 test('correo privado respeta destinatarios y no incluye GPS, nombre ni nota; no depende de una sesión push',async()=>{
-  const maria=await as('maria'),martin=await as('martin');await verify(martin);await verify(await as('admin'));sent=[];
+  const maria=await as('maria'),martin=await as('martin');await enable(martin);await enable(await as('admin'));sent=[];
   const i=await incident(maria);await req('/logout',martin,'POST');await service.drain();
   assert.equal(sent.length,1);assert(sent[0].text.includes(i.id));assert(!JSON.stringify(sent[0]).includes('SECRETO'));assert(!JSON.stringify(sent[0]).includes('María'));
   assert(sent[0].text.includes('https://barrio.test/app?incident='));await service.drain();assert.equal(sent.length,1);
 });
-test('pánico envía a todos los destinatarios con correo confirmado; no al emisor ni a cuentas sin confirmar',async()=>{
-  const maria=await as('maria');await verify(maria);await verify(await as('martin'));await verify(await as('porteria'));sent=[];
-  await incident(maria,'panic',[]);await service.drain();assert.equal(sent.length,2);assert(sent.every(m=>m.subject.includes('Pánico')));
-  assert.equal(store.get('SELECT COUNT(*) n FROM email_jobs')!.n,2);
+test('pánico envía por defecto a todo el barrio, salvo al emisor o quien desactivó el correo',async()=>{
+  const maria=await as('maria');await req('/notifications/email',await as('clara'),'DELETE');sent=[];
+  await incident(maria,'panic',[]);await service.drain();assert.equal(sent.length,3);assert(sent.every(m=>m.subject.includes('Pánico')));
+  assert.equal(store.get('SELECT COUNT(*) n FROM email_jobs')!.n,3);
 });
 test('desactivar correo, dar de baja y cancelar el incidente impiden envíos pendientes',async()=>{
-  const maria=await as('maria'),martin=await as('martin');await verify(martin);sent=[];
+  const maria=await as('maria'),martin=await as('martin');await enable(martin);sent=[];
   await incident(maria);await req('/notifications/email',martin,'DELETE');await service.drain();assert.equal(sent.length,0);
   store.run('UPDATE email_preferences SET enabled=1');const i=await incident(maria);await req(`/incidents/${i.id}/cancel`,maria,'POST');await service.drain();assert.equal(sent.length,0);
   await incident(maria);store.run('UPDATE members SET active=0 WHERE id=?','demo-martin');await service.drain();assert.equal(sent.length,0);
 });
 test('reintentos persisten y los avisos vencidos no se envían al recuperar el proveedor',async()=>{
-  const maria=await as('maria');await verify(await as('martin'));sent=[];await incident(maria);failSend=true;await service.drain();
+  const maria=await as('maria');await enable(await as('martin'));sent=[];await incident(maria);failSend=true;await service.drain();
   assert.equal(store.get('SELECT attempts FROM email_jobs')!.attempts,1);store.run('UPDATE email_jobs SET next_attempt_at=?',now());failSend=false;
   const restarted=new EmailNotifications(store,service.sender,'https://barrio.test');await restarted.drain();assert.equal(sent.length,1);
   await incident(maria);store.run("UPDATE email_jobs SET expires_at=? WHERE status='pending'",new Date(Date.now()-1000).toISOString());await restarted.drain();assert.equal(sent.length,1);
 });
-test('el límite incluye códigos de verificación y evita dejar alarmas en cola para el día siguiente',async()=>{
-  const maria=await as('maria');await verify(await as('martin'));sent=[];await incident(maria);
+test('el límite de envíos evita conservar alarmas para el día siguiente',async()=>{
+  const maria=await as('maria');await incident(maria);await service.drain();assert.equal(sent.length,1);
+  await incident(maria);sent=[];
   const limited=new EmailNotifications(store,service.sender,'https://barrio.test',1);await limited.drain();assert.equal(sent.length,0);
-  assert.equal(store.get('SELECT status FROM email_jobs')!.status,'quota_exceeded');assert.equal(limited.reserve(),false);
+  assert.equal(store.get("SELECT status FROM email_jobs ORDER BY created_at DESC LIMIT 1")!.status,'quota_exceeded');assert.equal(limited.reserve(),false);
+});
+
+test('migración elimina los códigos, activa cuentas anteriores y conserva bajas explícitas al reiniciar',()=>{
+  mkdirSync(join(process.cwd(),'.artifacts'),{recursive:true});
+  const directory=mkdtempSync(join(process.cwd(),'.artifacts','email-migration-'));
+  const path=join(directory,'migration.sqlite');
+  let legacy: Store | undefined;
+  try {
+    legacy=new Store(path,true);
+    legacy.db.exec(`DROP TABLE email_preferences;
+      CREATE TABLE email_preferences (member_id TEXT PRIMARY KEY REFERENCES members(id),email TEXT NOT NULL,
+        enabled INTEGER NOT NULL DEFAULT 0,verified_at TEXT,code_hash TEXT,code_expires_at TEXT,attempts INTEGER NOT NULL DEFAULT 0,requested_at TEXT);`);
+    legacy.run('INSERT INTO email_preferences (member_id,email,enabled,verified_at) VALUES (?,?,0,?)','demo-martin','demo-martin@example.invalid',now());
+    legacy.run('INSERT INTO email_preferences (member_id,email,enabled,code_hash) VALUES (?,?,0,?)','demo-clara','demo-clara@example.invalid','old-code-hash');
+    legacy.close(); legacy=new Store(path);
+    assert.equal(legacy.get('SELECT enabled FROM email_preferences WHERE member_id=?','demo-martin')!.enabled,0);
+    assert.equal(legacy.get('SELECT enabled FROM email_preferences WHERE member_id=?','demo-clara')!.enabled,1);
+    assert.deepEqual(legacy.all('PRAGMA table_info(email_preferences)').map(c=>c.name),['member_id','email','enabled']);
+    legacy.close(); legacy=new Store(path);
+    assert.equal(legacy.get('SELECT enabled FROM email_preferences WHERE member_id=?','demo-martin')!.enabled,0);
+  } finally { legacy?.close(); rmSync(directory,{recursive:true,force:true}); }
 });

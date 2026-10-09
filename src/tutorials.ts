@@ -1,7 +1,7 @@
 export type Guide = { id: string; title: string; role: string; summary: string; note?: string; steps: { title: string; text: string; image: string; alt: string }[] };
 export const guides: Guide[] = [
   { id: 'acceso', title: 'Entrar al barrio', role: 'Todos', summary: 'Tu invitación, correo y PIN de cuatro números.', steps: [
-    { title: 'Activá tu cuenta', text: 'Administración te envía una invitación privada. Abrí ese enlace, comprobá tu nombre y casa, y elegí tu correo y un PIN de cuatro números. La invitación vence a los siete días y se usa una sola vez.', image: 'registro', alt: 'Formulario real de registro mediante invitación' },
+    { title: 'Activá tu cuenta', text: 'Administración te envía una invitación privada. Abrí ese enlace, comprobá tu nombre y casa, escribí tu correo dos veces y elegí un PIN de cuatro números. Los avisos por correo quedan activados sin códigos. La invitación vence a los siete días y se usa una sola vez.', image: 'registro', alt: 'Formulario real de registro mediante invitación' },
     { title: 'Ingresá cuando quieras', text: 'Desde esta web tocá Acceder y usá el correo y el PIN que elegiste. En la APK, la pantalla de acceso abre directamente. Los botones de personas ficticias solo aparecen en la demo local.', image: 'acceso', alt: 'Pantalla de ingreso con correo y PIN' },
     { title: 'Conocé los cuatro accesos', text: 'Inicio tiene los botones de ayuda. Avisos muestra incidentes. Visitas reúne invitaciones y accesos. Cuenta contiene tus contactos y equipos.', image: 'inicio', alt: 'Inicio de MiBarrio con sus cuatro pestañas inferiores' },
   ] },

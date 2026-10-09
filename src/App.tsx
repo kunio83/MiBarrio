@@ -45,7 +45,7 @@ type Config = { demo: boolean; name: string };
 function Login({ onLogin }: { onLogin: () => void }) {
   const [config, setConfig] = useState<Config | null>(null);
   const [accounts, setAccounts] = useState<Member[]>([]);
-  const [email, setEmail] = useState(''); const [pin, setPin] = useState('');
+  const [email, setEmail] = useState(''); const [emailConfirmation, setEmailConfirmation] = useState(''); const [pin, setPin] = useState('');
   const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
   const token = new URLSearchParams(location.search).get('invitation');
   const [invite, setInvite] = useState<{ name: string; house: string; role: string } | null>(null);
@@ -54,10 +54,12 @@ function Login({ onLogin }: { onLogin: () => void }) {
     if (token) void api<{ name: string; house: string; role: string }>(`/invitations/${encodeURIComponent(token)}`).then(setInvite).catch(e => setError(e.message));
   }, [token]);
   async function submit(e: FormEvent) {
-    e.preventDefault(); setBusy(true); setError('');
+    e.preventDefault();
+    if (token && email.trim().toLowerCase() !== emailConfirmation.trim().toLowerCase()) { setError('Los correos no coinciden. Revisalos antes de continuar.'); return; }
+    setBusy(true); setError('');
     void unlockAlarmSound().catch(() => {});
     try {
-      await api(token ? '/register' : '/login', 'POST', token ? { token, email, pin } : { email, pin });
+      await api(token ? '/register' : '/login', 'POST', token ? { token, email, emailConfirmation, pin } : { email, pin });
       if (token) history.replaceState({}, '', '/app');
       onLogin();
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
@@ -71,9 +73,11 @@ function Login({ onLogin }: { onLogin: () => void }) {
     <div className="login-panel"><div className="login-box"><span className="eyebrow">BIENVENIDO A MIBARRIO</span><h2>{token ? 'Sumate a tu comunidad' : 'Entrá a tu barrio'}</h2><p className="muted">{invite ? `${invite.name} · ${invite.role === 'porter' ? 'Portería' : `Casa ${invite.house}`}` : 'Usá tu correo y tu PIN de 4 números.'}</p>
       {token && !invite ? <p className="notice">{error || 'Comprobando invitación…'}</p> : <form onSubmit={submit}>
         <label>Correo electrónico<input type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="tu@email.com" required maxLength={254} /></label>
+        {token && <label>Reingresá tu correo<input type="email" name="emailConfirmation" autoComplete="off" autoCapitalize="none" spellCheck={false} value={emailConfirmation} onChange={e => setEmailConfirmation(e.target.value)} placeholder="Escribí nuevamente tu correo" required maxLength={254} /></label>}
         <label>{token ? 'Elegí tu PIN' : 'PIN de acceso'}<input type="password" inputMode="numeric" pattern="[0-9]{4}" minLength={4} maxLength={4} autoComplete={token ? 'new-password' : 'current-password'} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="• • • •" required /></label>
         {error && <p role="alert" className="error-text">{error}</p>}<button className="button primary full" disabled={busy || (token !== null && !invite)}>{busy ? 'Un momento…' : token ? 'Crear mi cuenta' : 'Ingresar'}<ArrowRight size={18} /></button>
       </form>}
+      {token && <p className="muted">Los avisos por correo quedan activados al crear tu cuenta. Podés desactivarlos en Cuenta.</p>}
       <p className="login-help"><ShieldCheck size={16} /> Acceso privado por invitación.</p>
       {config?.demo && <div className="demo-accounts"><span className="eyebrow">EXPLORÁ EL PILOTO LOCAL</span><p>Demo · Sin avisos reales.</p><div className="demo-grid">{accounts.map(a => <button key={a.id} onClick={() => void demoLogin(a.id)} disabled={busy}><Avatar user={a} small /><span>{a.name.split(' · ')[0]}<small>{roleLabel(a)}</small></span><ChevronRight size={15} /></button>)}</div></div>}
     </div></div></div>;
