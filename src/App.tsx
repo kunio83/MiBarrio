@@ -14,6 +14,7 @@ import { NotificationSettings } from './NotificationSettings';
 import { enablePush, optedIn, type PushConfig } from './notifications';
 import { IncomingAlarm } from './IncomingAlarm';
 import { unlockAlarmSound } from './alarm-sound';
+import { visitToken } from '../shared/visits';
 
 const initials = (name: string) => name.split(' ').slice(0, 2).map(s => s[0]).join('');
 const roleLabel = (u: Member) => u.role === 'porter' ? 'Portería' : u.role === 'admin' ? 'Administración' : `Casa ${u.house}`;
@@ -92,13 +93,15 @@ type Dialog = { kind: 'panic' | 'alert' | 'contacts' | 'siren' | 'invite' | 'inc
 export function App() {
   const readPass = () => new URLSearchParams(location.hash.slice(1)).get('visita');
   const [token, setToken] = useState(readPass);
-  useEffect(() => { const update = () => setToken(readPass()); window.addEventListener('hashchange', update); return () => window.removeEventListener('hashchange', update); }, []);
+  const readScan = () => visitToken(new URLSearchParams(location.hash.slice(1)).get('pase') ?? '');
+  const [scanToken, setScanToken] = useState(readScan);
+  useEffect(() => { const update = () => { setToken(readPass()); setScanToken(readScan()); }; window.addEventListener('hashchange', update); window.addEventListener('popstate', update); return () => { window.removeEventListener('hashchange', update); window.removeEventListener('popstate', update); }; }, []);
   if (token !== null) return <GuestVisitPass key={token} token={token} />;
   const privateRoute = Capacitor.isNativePlatform() || /^\/app\/?$/.test(location.pathname) || new URLSearchParams(location.search).has('invitation');
-  return privateRoute ? <MemberApp /> : <PublicSite />;
+  return privateRoute ? <MemberApp scanToken={scanToken} /> : <PublicSite />;
 }
 
-function MemberApp() {
+function MemberApp({ scanToken }: { scanToken: string | null }) {
   const [data, setData] = useState<Bootstrap | null>(null);
   const [loading, setLoading] = useState(true); const [online, setOnline] = useState(true);
   const [tab, setTab] = useState<Tab>('home'); const [dialog, setDialog] = useState<Dialog>(null);
@@ -107,6 +110,16 @@ function MemberApp() {
   const [clock, setClock] = useState(Date.now());
   const lastRequest = useRef<{ key: string; body: unknown; fingerprint: string } | null>(null);
   const refreshing = useRef(false);
+  const previousUser = useRef<string | null>(null);
+  const scanHandled = useCallback(() => { history.replaceState({}, '', '/app'); window.dispatchEvent(new PopStateEvent('popstate')); }, []);
+  useEffect(() => {
+    const id = data?.user.id ?? null;
+    if (previousUser.current !== id) {
+      setTab('home'); setDialog(null); setMessage(''); setTrackingId(null);
+      previousUser.current = id;
+    }
+    if (scanToken && data && data.user.role !== 'resident') setTab('visits');
+  }, [scanToken, data?.user.id, data?.user.role]);
   const refresh = useCallback(async () => {
     if (refreshing.current) return;
     refreshing.current = true;
@@ -182,6 +195,7 @@ function MemberApp() {
   }
   if (loading) return <div className="loading"><Brand /><p>Conectando con tu barrio…</p></div>;
   if (!data) return <Login onLogin={() => { setLoading(true); void refresh(); }} />;
+  if (scanToken && data.user.role === 'resident') return <><GuestVisitPass token={scanToken} /><p className="notice">Solo portería puede registrar el ingreso.</p><a className="button primary" href="/app">Volver a MiBarrio</a></>;
   const user = data.user;
   const current = data.incidents.find(i => i.id === dialog?.id);
   const active = data.incidents.filter(isActive);
@@ -212,7 +226,7 @@ function MemberApp() {
           {active.length > 0 && <button className="home-active" onClick={() => changeTab('activity')}><span className="status-dot" />{active.length} {active.length === 1 ? 'aviso activo' : 'avisos activos'}<ChevronRight size={17} /></button>}
         </section>}
         {tab === 'account' && <><PageHeading eyebrow="MIBARRIO" title="Mi cuenta" description={roleLabel(user)} /><section className="surface account-card"><div className="account-identity"><Avatar user={user} /><strong>{user.name}</strong></div><button className="account-link" onClick={() => changeTab('notifications')}><Bell size={22} /><span>Notificaciones</span><ChevronRight size={19} /></button><button className="account-link" onClick={() => changeTab('neighbors')}><Users size={22} /><span>Vecinos y contactos</span><ChevronRight size={19} /></button><button className="account-link" onClick={() => changeTab('sirens')}><Radio size={22} /><span>Mi sirena</span><ChevronRight size={19} /></button>{user.role === 'admin' && <><button className="account-link" onClick={() => changeTab('setup')}><House size={22} /><span>Barrio y casas</span><ChevronRight size={19} /></button><button className="account-link" onClick={() => changeTab('admin')}><ShieldCheck size={22} /><span>Administración</span><ChevronRight size={19} /></button></>}<button className="account-link danger-text" disabled={busy} onClick={() => void perform(async () => { await api('/logout', 'POST'); setData(null); setDialog(null); setTrackingId(null); setTab('home'); })}><LogOut size={22} /><span>Cerrar sesión</span></button></section></>}
-        {tab === 'visits' && <VisitsPanel user={user} onUpdated={refresh} />}
+        {tab === 'visits' && <VisitsPanel key={user.id} user={user} onUpdated={refresh} scanToken={scanToken} onScanHandled={scanHandled} />}
         {tab === 'notifications' && <NotificationSettings userId={user.id} />}
         {tab === 'setup' && user.role === 'admin' && <NeighborhoodSetup data={data} onSaved={refresh} />}
         {tab === 'activity' && <><PageHeading eyebrow="TU COMUNIDAD, AL DÍA" title={user.role === 'porter' ? 'Avisos para portería' : 'Actividad del barrio'} description="Solo aparecen los incidentes que emitiste o para los que sos destinatario." /><div className="activity-summary"><span><strong>{active.length}</strong> incidentes activos</span><span><strong>{data.incidents.filter(i => !isActive(i)).length}</strong> finalizados</span></div><div className="surface incident-list">{data.incidents.length ? data.incidents.map(i => <IncidentRow key={i.id} incident={i} onClick={() => setDialog({ kind: 'incident', id: i.id })} />) : <div className="empty-state"><Bell size={34} /><h3>Todavía no hay incidentes</h3><p>Podés hacer una prueba desde Inicio y verla con otro perfil.</p></div>}</div></>}

@@ -50,6 +50,7 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs android/app/build/outputs/apk/release/app-release.apk
           test "$(apkanalyzer manifest application-id android/app/build/outputs/apk/release/app-release.apk)" = "app.mibarrio.mobile"
           test "$(apkanalyzer manifest version-code android/app/build/outputs/apk/release/app-release.apk)" = "$APK_VERSION_CODE"
+      - run: node --import tsx scripts/check-android-links.mts
       - run: node scripts/package-android.mjs
       - uses: actions/upload-artifact@v4
         with:

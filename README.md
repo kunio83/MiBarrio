@@ -27,16 +27,16 @@ Después de `pnpm build`, ejecutar `pnpm accessibility:check` con Chrome instala
 
 ### Qué falta para publicarla y usarla en el barrio
 
-1. **Publicación:** definir dominio/subdominio y destino VPS o Railway, configurar HTTPS y un volumen persistente, y crear el administrador real. El Docker y el ejemplo Nginx sirven presentación, tutoriales y app en el mismo dominio. No se desplegó todavía. GitHub Pages publica presentación y tutoriales; no ejecuta este backend. La app autenticada requiere Railway/VPS. Ver la sección Pages de DEPLOY.md.
-2. **Avisos con la app cerrada:** Web Push y Firebase Android implementados, con permisos por dispositivo y reintentos persistentes. Falta configurar VAPID/Firebase y probar recepción en teléfonos reales. El entorno local sin proveedor no envía push.
-3. **Cuentas:** recuperación de PIN, verificación de correo y protección adicional de las cuentas privilegiadas. Actualmente no hay proveedor de correo configurado.
-4. **Android:** compilar y firmar una APK estable con JDK 21/SDK 36 y probar sesión, cámara, compartir, GPS y pérdida de conexión en teléfonos reales. El workflow manual de APK está preparado para GitHub.
+1. **Publicación:** web y API publicadas en Railway con HTTPS y SQLite persistente; presentación, tutoriales y descarga APK publicados en GitHub Pages. Ver [auditoría y condiciones del lanzamiento](DEPLOY.md#auditoría-de-preparación-para-el-lanzamiento).
+2. **Avisos con la app cerrada:** Web Push y Firebase Android configurados, con permisos por dispositivo y reintentos persistentes. Falta comprobar recepción real en Android e iPhone con pantalla bloqueada. Las sesiones vencen a los siete días y cortan el envío push; requiere una decisión antes del lanzamiento general.
+3. **Cuentas:** crear las cuentas reales de portería y vecinos; falta recuperación de PIN y protección adicional de cuentas privilegiadas. Brevo está configurado. El registro repite el correo sin verificar la casilla, por decisión del barrio.
+4. **Android:** APK firmada y publicada automáticamente con cada push. Probar instalación, actualización, App Links, cámara, compartir, GPS y pérdida de conexión en teléfonos reales.
 5. **Operación:** programar backups fuera del volumen y ensayar restauración, definir plazos de conservación para GPS/visitas y un protocolo vecinal de respuesta. El backup actual incluye la clave de los pases QR.
 6. **Hardware:** elegir y probar sirena/pulsadores antes de desarrollar el puente de activación. Los equipos registrados todavía no reciben comandos.
 
 El repositorio incluye Actions de CI, deploy Railway y publicación de APK firmada. Ver [configuración de Railway y Firebase](DEPLOY.md). El deploy se omite hasta configurar el servicio; la APK necesita su URL HTTPS y Firebase. Bases, variables, claves privadas y dependencias quedan fuera del repositorio.
 
-Primera versión local funcional. Tiene servidor y persistencia: no es solamente una maqueta.
+Versión funcional publicada, pendiente de las pruebas operativas del piloto antes de habilitar todo el barrio.
 
 - Correo + PIN de cuatro números, con hash scrypt, cookie de sesión HttpOnly y bloqueo temporal después de cinco PIN incorrectos por cuenta. El bloqueo se conserva en la base.
 - Invitaciones de administración, con vencimiento de siete días y uso único. Sin registro abierto.
@@ -47,7 +47,7 @@ Primera versión local funcional. Tiene servidor y persistencia: no es solamente
 - Ubicación inicial y sesiones de hasta una hora, con consentimiento, vencimiento en servidor y detención. La web debe permanecer visible para actualizar GPS.
 - Registro de sirenas propias y preferencia de participación. Los equipos quedan **sin verificar ni conectar**.
 - Padrón administrable, bajas con revocación de sesiones y contactos, interfaz adaptable y manifest de aplicación.
-- Preparación para Docker, Nginx y Railway. No se desplegó ni modificó ningún servicio externo.
+- Docker y configuración Nginx disponibles; la instalación actual está en Railway.
 
 **Web Push y Firebase Android implementados**, con consentimiento, cola SQLite, envíos concurrentes, reintentos y vencimiento a cinco minutos. La notificación no muestra nombres, GPS ni notas privadas. Aceptación del proveedor y confirmación de lectura son estados distintos. El service worker no almacena datos privados offline. La sesión dura siete días: al vencer hay que volver a ingresar para renovar los avisos. No envía SMS/correos ni controla sirenas. Ver [DEPLOY.md](DEPLOY.md) para habilitar los canales y probarlos.
 

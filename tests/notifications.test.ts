@@ -73,3 +73,25 @@ test('inscripciones requieren sesión, no revelan tokens y no admiten URL intern
   for (const url of ['http://fcm.googleapis.com/a','https://example.com/a','https://fcm.googleapis.com.evil.test/a','https://u:p@fcm.googleapis.com/a','https://fcm.googleapis.com:1234/a']) assert(!validPushEndpoint(url));
   for (const url of ['https://fcm.googleapis.com/a','https://updates.push.services.mozilla.com/wpush/v2/a','https://web.push.apple.com/a']) assert(validPushEndpoint(url));
 });
+
+test('un dispositivo con sesión vencida no figura habilitado y puede reactivarse sin crear duplicados', async () => {
+  const first = await as('martin'), id = await device(first), second = await as('martin');
+  store.run('UPDATE sessions SET expires_at=? WHERE token_hash=(SELECT session_hash FROM push_devices WHERE id=?)', new Date(Date.now() - 1000).toISOString(), id);
+  const expired = (await req('/notifications/devices', second)).body.devices.find((d: { id: string }) => d.id === id);
+  assert.equal(expired.usable, false);
+  await device(second, id);
+  const refreshed = (await req('/notifications/devices', second)).body.devices;
+  assert.equal(refreshed.length, 1); assert.equal(refreshed[0].usable, true);
+});
+
+test('no permite sustituir un dispositivo ajeno con otro token y el diagnóstico no expone secretos', async () => {
+  const martin = await as('martin'), maria = await as('maria'), id = await device(martin);
+  assert.equal((await req('/notifications/devices', maria, 'POST', { id, kind: 'android', token: 'otro-token-de-prueba-123456789', label: 'Otro teléfono' })).status, 403);
+  assert.equal(store.get('SELECT member_id FROM push_devices WHERE id=?', id)?.member_id, 'demo-martin');
+  failSend = { statusCode: 403, message: 'DETALLE_PRIVADO_DEL_PROVEEDOR' };
+  await req('/notifications/test', martin, 'POST', { deviceId: id }); await service.drain();
+  const result = (await req('/notifications/devices', martin)).body;
+  assert.deepEqual(result.test.errors, ['provider_http_403']); assert(!JSON.stringify(result).includes('DETALLE_PRIVADO'));
+  assert(!JSON.stringify(result).includes('test-fcm-token'));
+  assert.equal((await req('/notifications/devices', maria)).body.test, null);
+});

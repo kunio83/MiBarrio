@@ -1,6 +1,6 @@
 # Publicar MiBarrio en Railway
 
-La web institucional, los tutoriales, la API, el worker push y la descarga de Android se sirven en **un único servicio**. No se necesita Redis ni una base adicional: esta versión usa SQLite con cola persistente. Configurar una sola réplica y mantener el servicio encendido; desactivar Serverless/App Sleeping para que el worker procese avisos sin tráfico web.
+La aplicación web, la API y el worker push se sirven en **un único servicio Railway**. GitHub Pages publica la presentación, los tutoriales y la descarga de Android. No se necesita Redis ni una base adicional: esta versión usa SQLite con cola persistente. Configurar una sola réplica y mantener el servicio encendido; desactivar Serverless/App Sleeping para que el worker procese avisos sin tráfico web.
 
 ## 1. Railway
 
@@ -126,6 +126,53 @@ El sitio de Pages es público aunque el repositorio sea privado. Solo se publica
 - Servicio: `mibarrio-api`, entorno `production`, una réplica, sin suspensión.
 - Dominio: `https://mibarrio-api-production.up.railway.app`.
 - Volumen: `/app/data` (SQLite, clave QR, cola y APK).
-- VAPID y token de publicación de APK configurados; Firebase Android requiere su cuenta de servicio.
+- VAPID, Firebase Android y Brevo configurados. La APK se publica en GitHub Pages.
 - El Project Token de Railway debe crearse desde el panel y guardarse en GitHub como `RAILWAY_TOKEN`: la sesión OAuth del CLI rechazó su creación con `Not Authorized`.
 - `APP_ORIGIN` de GitHub debe apuntar al dominio de arriba. Después de publicar la API, volver a ejecutar Pages para conectar Acceder.
+
+## QR HTTPS y App Links Android
+
+El QR nuevo contiene `APP_ORIGIN/app#pase=TOKEN`. La cámara del teléfono puede leerlo como un enlace web. Sin sesión, pide ingresar y conserva el pase. Solo portería/administración consultan los datos completos y registran ingreso o salida. Escanear consulta la autorización; nunca abre una barrera ni registra el ingreso automáticamente. El enlace que el vecino comparte al invitado sigue usando `/#visita=TOKEN`, sin exigir cuenta.
+
+El APK nuevo declara el dominio Railway con `android:autoVerify=true`, atiende enlaces al arrancar y cuando ya está abierto, y el servidor publica `/.well-known/assetlinks.json` con la huella pública de la firma estable. El Action verifica que el certificado y el dominio del APK coincidan. Si Android no abre la app o no está instalada, el enlace funciona en el navegador. Los QR antiguos `mibarrio:visit:...` siguen siendo válidos en el lector de MiBarrio.
+
+Si se cambia el dominio o la firma: actualizar el filtro de `AndroidManifest.xml`, el archivo de asociación del servidor y la URL de la API; compilar un APK nuevo. No cambiar la firma sin planificar la migración. Referencia: [verificación de App Links de Android](https://developer.android.com/training/app-links/verify-applinks).
+
+Prueba local: `pnpm build` y `pnpm visits:check`. Incluye lectura del PNG del QR, login con pase pendiente, autorización por rol, identidad obligatoria, pase inexistente y reapertura sin doble ingreso. La asociación del dominio y el comportamiento de la cámara requieren además una prueba en un teléfono real.
+
+## Auditoría de preparación para el lanzamiento
+
+Revisión del 9 de octubre de 2026, con pruebas aisladas y consultas de solo lectura a producción. No se enviaron alarmas ni correos a vecinos. Resultado: **apto para preparar un piloto supervisado; no autorizar todavía el lanzamiento general como sistema de emergencia**.
+
+### Comprobado
+
+- API online, modo demo deshabilitado, HTTPS, cookies Secure/HttpOnly/SameSite=Strict y respuestas privadas sin caché. Las rutas privadas rechazan usuarios sin sesión y los orígenes ajenos no pueden ejecutar acciones.
+- Pánico comunitario, alertas privadas, restricciones de portería, confirmaciones, toma exclusiva, cancelación/resolución, GPS con consentimiento y vencimiento, permisos de visitas, ingreso/salida y persistencia cubiertos por pruebas automáticas.
+- Las 33 casas están cargadas y ubicadas. Al revisar había dos cuentas activas: un administrador y un residente; ninguna cuenta de portería.
+- Web Push, Firebase y Brevo configurados. Configurado no significa recibido: la última prueba del administrador, un dispositivo web, figuraba como fallida. No se confirmó recepción real de Android/iPhone.
+- Prueba local con 200 dispositivos y 40 consultas concurrentes: distribución a 200 destinatarios únicos y reintento sin duplicación, con proveedor simulado. No mide la latencia real de Firebase ni de la red móvil.
+- Once pantallas revisadas con axe, texto al 200 % y espaciado WCAG; sin hallazgos automáticos A/AA ni desbordes en 320/390/768 px. No constituye certificación completa con lectores de pantalla.
+- Backup consistente y reapertura de una copia verificados en entorno aislado. Deploy automático, firma estable, metadatos de actualización y checksums de APK disponibles.
+- Auditoría de dependencias sin avisos conocidos después de corregir `shell-quote` de la herramienta de desarrollo y `uuid` del CLI. Referencias: [shell-quote](https://github.com/advisories/GHSA-pqg4-j6r4-53mv), [uuid](https://github.com/advisories/GHSA-w5hq-g745-h8pq).
+
+### Correcciones realizadas durante esta revisión
+
+- QR HTTPS y apertura de la app/navegador sin perder el pase al iniciar sesión; compatibilidad con QR anteriores.
+- Limpieza de la visita anterior al leer otro QR y protección contra respuestas tardías. Un pase inválido no deja otra autorización abierta.
+- Limpieza de pantallas y diálogos al cambiar de cuenta.
+- Las alarmas activas siguen visibles aunque haya más de cien avisos finalizados. El archivo reciente se limita a cien avisos; todas las alarmas activas se incluyen.
+- Dispositivos con sesión vencida dejan de mostrarse como habilitados. Diagnóstico de error del proveedor sin exponer tokens, y endpoint de diagnóstico agregado `/api/admin/readiness`, solo para administración.
+- Un usuario no puede reemplazar una inscripción ajena únicamente con su identificador; cambiar de cuenta en el mismo teléfono conserva la comprobación del endpoint/token.
+
+### Antes de invitar a todo el barrio
+
+1. **Recepción real:** resolver la prueba push fallida; probar Android bloqueado, app en segundo plano/cerrada, y Safari instalado en inicio en iPhone. Usar primero notificación de prueba; coordinar cualquier simulacro de pánico. Registrar recepción y apertura correctas, no solo aceptación del proveedor.
+2. **Sesión:** decidir la duración de acceso y notificaciones. Hoy vencen a los siete días incluso si el vecino no abre MiBarrio. Logout y baja siguen revocando acceso; no se cambió esta política sin definirla con el barrio.
+3. **Portería:** invitar a operadores reales con cuentas identificables, probar QR desde la cámara común y desde MiBarrio, vencimiento, cancelación, identidad, ingreso y salida. No compartir la cuenta del administrador.
+4. **Respaldo:** configurar backup automático fuera del volumen Railway y ensayar la restauración de la base real en un entorno aislado. Incluir la clave QR y respaldar el JKS de firma. La prueba local no confirma que exista un backup externo operativo.
+5. **Soporte:** definir cómo recuperar un PIN olvidado, quién administra altas/bajas y quién responde a un aviso. La recuperación de PIN desde la app aún no existe. Acordar contacto alternativo si no hay conexión y responsable de seguimiento de fallos.
+6. **Datos:** acordar plazos de conservación y acceso de GPS/visitas. No hay una política de borrado automático configurada. El seguimiento GPS requiere la app visible; no se garantiza una hora con el teléfono bloqueado.
+
+Sirenas físicas y pulsadores siguen sin integrar. El correo es complementario y tiene cupo local de 300 intentos en 24 horas; puede caer en spam. No hay SMS ni WhatsApp automático. No molestar, permisos, ahorro de batería, detención forzada y falta de conexión afectan avisos. La app no reemplaza los canales de emergencia ni un protocolo de respuesta vecinal.
+
+Propuesta de salida: invitar a 3–5 vecinos y portería, completar el protocolo de prueba de la sección 5, revisar el diagnóstico y después habilitar por tandas las 33 casas. Las comprobaciones pendientes son condiciones de lanzamiento, no pruebas ya realizadas.

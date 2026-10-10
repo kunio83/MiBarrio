@@ -246,7 +246,14 @@ export class Store {
     };
   }
   incidents(user: Member) {
-    return this.all('SELECT i.id FROM incidents i WHERE i.creator_id=? OR EXISTS (SELECT 1 FROM participants p WHERE p.incident_id=i.id AND p.member_id=?) ORDER BY i.created_at DESC LIMIT 100', user.id, user.id)
+    // Never evict an active alarm when newer history fills the 100-item archive window.
+    return this.all(`SELECT id FROM (
+      SELECT i.id,i.created_at,i.status FROM incidents i WHERE (i.creator_id=? OR EXISTS (SELECT 1 FROM participants p WHERE p.incident_id=i.id AND p.member_id=?)) AND i.status IN ('open','claimed')
+      UNION ALL
+      SELECT id,created_at,status FROM (
+        SELECT i.id,i.created_at,i.status FROM incidents i WHERE (i.creator_id=? OR EXISTS (SELECT 1 FROM participants p WHERE p.incident_id=i.id AND p.member_id=?)) AND i.status IN ('resolved','cancelled') ORDER BY i.created_at DESC,i.id DESC LIMIT 100
+      )
+    ) ORDER BY CASE WHEN status IN ('open','claimed') THEN 0 ELSE 1 END,created_at DESC,id DESC`, user.id, user.id, user.id, user.id)
       .map(r => this.incident(String(r.id)));
   }
   event(id: string, actor: string, action: string) {

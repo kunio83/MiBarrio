@@ -5,7 +5,7 @@ import type { Server } from 'node:http';
 import { createApp } from '../server/app.js';
 import { Store, tokenHash } from '../server/store.js';
 import type { Bootstrap, GuestPass, Visit, VisitPage } from '../shared/types.js';
-import { visitToken } from '../shared/visits.js';
+import { visitToken, visitLink } from '../shared/visits.js';
 
 let store: Store, server: Server, base: string;
 async function req<T = Record<string, unknown>>(path: string, cookie = '', method = 'GET', body?: unknown) {
@@ -129,4 +129,18 @@ test('el lector acepta solamente tokens de MiBarrio y no navega a URL externas',
   assert.equal(visitToken(`mibarrio:visit:${token}`), token);
   assert.equal(visitToken(token), token);
   for (const code of ['https://example.com', 'mibarrio:visit:123', '', 'a'.repeat(44)]) assert.equal(visitToken(code), null);
+});
+
+test('QR HTTPS: admite solo el dominio y la ruta propios y conserva los QR anteriores', async () => {
+  const maria = await as('maria'), porter = await as('porteria'), visit = await create(maria), token = await pass(maria, visit.id);
+  const link = visitLink(token, base);
+  assert.equal(visitToken(link, base), token);
+  for (const bad of [visitLink(token, 'https://example.com'), `${base}/app?redirect=otro#pase=${token}`, `${base}/otro#pase=${token}`, `${link}&pase=${token}`, `${link}&otro=1`, `https://user:password@example.com/app#pase=${token}`]) assert.equal(visitToken(bad, base), null);
+  assert.equal((await req('/visits/scan', '', 'POST', { code: link })).status, 401);
+  assert.equal((await req('/visits/scan', maria, 'POST', { code: link })).status, 403);
+  assert.equal((await req('/visits/scan', porter, 'POST', { code: visitLink(token, 'https://example.com') })).status, 404);
+  assert.equal((await req<Visit>('/visits/scan', porter, 'POST', { code: link })).body.id, visit.id);
+  assert.equal((await req<Visit>('/visits/scan', porter, 'POST', { code: `mibarrio:visit:${token}` })).body.id, visit.id);
+  assert.equal(store.visit(visit.id).state, 'authorized');
+  assert.deepEqual(store.visit(visit.id).events.map(e => e.action), ['created']);
 });

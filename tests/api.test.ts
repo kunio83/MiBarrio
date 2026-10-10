@@ -31,6 +31,16 @@ beforeEach(async () => {
   await new Promise<void>(r => server.once('listening', r));
   const address = server.address(); assert(address && typeof address !== 'string'); base = `http://127.0.0.1:${address.port}`;
 });
+
+test('un pánico activo antiguo sigue visible aunque existan más de cien avisos finalizados', async () => {
+  const maria = await as('maria'), active = await create(maria, 'panic', []);
+  store.run('UPDATE incidents SET created_at=? WHERE id=?', '2000-01-01T00:00:00.000Z', active.body.id);
+  for (let index = 0; index < 140; index++) store.run("INSERT INTO incidents (id,creator_id,kind,status,note,created_at,updated_at,request_key,request_hash) VALUES (?,?,?,?,?,?,?,?,?)", randomUUID(), 'demo-maria', 'alert', 'resolved', 'Prueba de historial', new Date(Date.now() + index).toISOString(), new Date().toISOString(), randomUUID(), 'fixture');
+  store.run("INSERT INTO incidents (id,creator_id,kind,status,note,created_at,updated_at,request_key,request_hash) VALUES (?,?,?,?,?,?,?,?,?)", randomUUID(), 'demo-clara', 'alert', 'open', 'Privado ajeno', new Date().toISOString(), new Date().toISOString(), randomUUID(), 'fixture');
+  const result = await req<Bootstrap>('/api/bootstrap', maria);
+  assert.equal(result.body.incidents.length, 101); assert.equal(result.body.incidents[0].id, active.body.id);
+  assert(!result.body.incidents.some(i => i.note === 'Privado ajeno'));
+});
 afterEach(async () => { await new Promise<void>((r, reject) => { server.close(e => e ? reject(e) : r()); server.closeAllConnections(); }); store.close(); });
 
 test('exige sesión y no cachea información de cuenta', async () => {

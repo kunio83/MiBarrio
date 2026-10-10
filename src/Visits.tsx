@@ -5,7 +5,7 @@ import QRCode from 'qrcode';
 import QrScanner from 'qr-scanner';
 import { Camera, Check, Copy, DoorOpen, Plus, Search, Share2, X } from 'lucide-react';
 import type { GuestPass, Member, Visit, VisitPage } from '../shared/types';
-import { visitStateLabels } from '../shared/visits';
+import { visitStateLabels, visitLink } from '../shared/visits';
 import { api, applicationOrigin } from './api';
 
 const when = (value: string) => new Date(value).toLocaleString('es-AR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -19,7 +19,7 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
 
 function QrImage({ token }: { token: string }) {
   const [image, setImage] = useState(''), [error, setError] = useState('');
-  useEffect(() => { let alive = true; void QRCode.toDataURL(`mibarrio:visit:${token}`, { width: 280, margin: 3, errorCorrectionLevel: 'M' }).then(value => { if (alive) setImage(value); }).catch(() => { if (alive) setError('No se pudo dibujar el QR.'); }); return () => { alive = false; }; }, [token]);
+  useEffect(() => { let alive = true; void QRCode.toDataURL(visitLink(token, applicationOrigin()), { width: 280, margin: 3, errorCorrectionLevel: 'M' }).then(value => { if (alive) setImage(value); }).catch(() => { if (alive) setError('No se pudo dibujar el QR.'); }); return () => { alive = false; }; }, [token]);
   return error ? <p role="alert">{error}</p> : image ? <img className="visit-qr" src={image} width={280} height={280} alt="QR de autorización de visita para mostrar en portería" /> : <p>Preparando QR…</p>;
 }
 
@@ -97,12 +97,15 @@ function VisitDetail({ visit: v, user, onClose, onChanged }: { visit: Visit; use
   </Sheet>;
 }
 
-export function VisitsPanel({ user, onUpdated }: { user: Member; onUpdated: () => Promise<void> }) {
+export function VisitsPanel({ user, onUpdated, scanToken, onScanHandled }: { user: Member; onUpdated: () => Promise<void>; scanToken?: string | null; onScanHandled?: () => void }) {
   const [filter, setFilter] = useState('pending'), [query, setQuery] = useState(''), [page, setPage] = useState<VisitPage>({ items: [], nextCursor: null });
   const [selected, setSelected] = useState<Visit | null>(null), selectedId = useRef<string | null>(null);
   const [creating, setCreating] = useState(false), [scanning, setScanning] = useState(false), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const generation = useRef(0), pageDepth = useRef(1);
   const operator = user.role !== 'resident';
+  const handledToken = useRef<string | null>(null);
+  const scanGeneration = useRef(0);
+  useEffect(() => () => { scanGeneration.current++; }, []);
   function select(v: Visit | null) { selectedId.current = v?.id ?? null; setSelected(v); }
   const load = useCallback(async () => {
     const run = ++generation.current;
@@ -124,9 +127,18 @@ export function VisitsPanel({ user, onUpdated }: { user: Member; onUpdated: () =
   }, [filter, query]);
   useEffect(() => { pageDepth.current = 1; setPage({ items: [], nextCursor: null }); const initial = setTimeout(() => void load(), 200), timer = setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 5000); return () => { clearTimeout(initial); clearInterval(timer); generation.current++; }; }, [load]);
   const scan = useCallback((code: string) => {
-    setScanning(false); setBusy(true); setError('');
-    void api<Visit>('/visits/scan', 'POST', { code }).then(select).catch(e => setError(e.message)).finally(() => setBusy(false));
+    const attempt = ++scanGeneration.current;
+    select(null); setScanning(false); setBusy(true); setError('');
+    void api<Visit>('/visits/scan', 'POST', { code }).then(v => { if (attempt === scanGeneration.current) select(v); }).catch(e => { if (attempt === scanGeneration.current) setError(e.message); }).finally(() => { if (attempt === scanGeneration.current) setBusy(false); });
   }, []);
+  useEffect(() => {
+    if (!operator || !scanToken || handledToken.current === scanToken) return;
+    handledToken.current = scanToken;
+    const attempt = ++scanGeneration.current;
+    let alive = true; select(null); setBusy(true); setError('');
+    void api<Visit>('/visits/scan', 'POST', { code: scanToken }).then(v => { if (alive && attempt === scanGeneration.current) select(v); }).catch(e => { if (alive && attempt === scanGeneration.current) setError(e.message); }).finally(() => { if (alive && attempt === scanGeneration.current) { setBusy(false); onScanHandled?.(); } });
+    return () => { alive = false; handledToken.current = null; };
+  }, [operator, scanToken, onScanHandled]);
   async function more() {
     const cursor = page.nextCursor; if (!cursor) return;
     const run = ++generation.current; setBusy(true);

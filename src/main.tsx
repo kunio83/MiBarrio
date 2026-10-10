@@ -15,9 +15,11 @@ import './notifications.css';
 import './accessibility.css';
 import { nativePushListeners, setupWebWorker } from './notifications';
 import { pagesMode } from './site-links';
+import { listenAppLinks } from './app-links';
 
 const App = React.lazy(() => import('./App').then(module => ({ default: module.App })));
 function Entry() {
+  React.useEffect(() => { let disposed = false, cleanup: (() => void) | undefined; void listenAppLinks().then(fn => { if (disposed) fn(); else cleanup = fn; }); return () => { disposed = true; cleanup?.(); }; }, []);
   React.useEffect(() => {
     if (pagesMode || !('serviceWorker' in navigator)) return;
     const received = (e: MessageEvent) => { if (e.data?.type === 'mibarrio-push') window.dispatchEvent(new Event('mibarrio-push')); };

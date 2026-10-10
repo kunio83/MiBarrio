@@ -67,7 +67,9 @@ export class Notifications {
             const invalid = [404,410].includes(err.statusCode ?? 0) || ['messaging/registration-token-not-registered','messaging/invalid-registration-token'].includes(err.code ?? '');
             const permanent = invalid || [400,401,403].includes(err.statusCode ?? 0) || Number(delivery.attempts)+1 >= 5;
             if (invalid) this.store.run('DELETE FROM push_devices WHERE id=? AND member_id=? AND address_hash=?', String(device.id), member, String(device.address_hash));
-            const code = invalid ? 'device_expired' : permanent ? 'provider_rejected' : 'retry';
+            const knownCodes = ['messaging/mismatched-credential', 'messaging/authentication-error', 'messaging/invalid-argument', 'messaging/server-unavailable', 'messaging/internal-error', 'messaging/third-party-auth-error'];
+            const httpCode = [400,401,403,429,500,502,503,504].includes(err.statusCode ?? 0) ? `provider_http_${err.statusCode}` : null;
+            const code = invalid ? 'device_expired' : knownCodes.includes(err.code ?? '') ? err.code! : httpCode ?? (permanent ? 'provider_rejected' : 'retry');
             this.store.run('UPDATE push_deliveries SET status=?,lease_until=NULL,next_attempt_at=?,last_code=? WHERE id=?', permanent ? 'failed' : 'pending', new Date(Date.now()+Math.min(60000,2000*2**Number(delivery.attempts))).toISOString(), code, String(delivery.id));
           }
         }
@@ -82,7 +84,12 @@ export class Notifications {
 export function registerNotifications(app: Express, store: Store, service: Notifications | undefined, user: (req: Request) => Member, fail: (code: number, message: string) => never, session: (req: Request) => string) {
   app.get('/api/notifications/config', (_req, res) => res.json(service?.ready() ?? { web: false, android: false, publicKey: null }));
   app.get('/api/notifications/identity', (req, res) => res.json({ id: user(req).id }));
-  app.get('/api/notifications/devices', (req, res) => { const u = user(req); res.json({ devices: store.all('SELECT id,kind,label,updated_at FROM push_devices WHERE member_id=?', u.id), test: store.get("SELECT status,created_at FROM push_events WHERE recipient_id=? AND subject_type='test' ORDER BY created_at DESC LIMIT 1", u.id) ?? null }); });
+  app.get('/api/notifications/devices', (req, res) => {
+    const u = user(req);
+    const test = store.get("SELECT id,status,created_at FROM push_events WHERE recipient_id=? AND subject_type='test' ORDER BY created_at DESC LIMIT 1", u.id);
+    const devices = store.all('SELECT d.id,d.kind,d.label,d.updated_at,s.expires_at AS sessionExpiresAt FROM push_devices d LEFT JOIN sessions s ON s.token_hash=d.session_hash AND s.member_id=d.member_id WHERE d.member_id=?', u.id).map(d => ({ ...d, usable: !!d.sessionExpiresAt && String(d.sessionExpiresAt) > now() }));
+    res.json({ devices, test: test ? { status: test.status, created_at: test.created_at, errors: store.all('SELECT DISTINCT last_code FROM push_deliveries WHERE event_id=? AND last_code IS NOT NULL', String(test.id)).map(d => d.last_code) } : null });
+  });
   app.post('/api/notifications/devices', (req, res) => {
     const u = user(req);
     const subscription = z.object({ endpoint: z.string().max(4096).refine(validPushEndpoint), keys: z.object({ p256dh: z.string().regex(/^[A-Za-z0-9_-]{87}$/), auth: z.string().regex(/^[A-Za-z0-9_-]{22}$/) }).strict(), expirationTime: z.number().nullable().optional() }).strict();
@@ -90,6 +97,9 @@ export function registerNotifications(app: Express, store: Store, service: Notif
     if (!service?.sender[body.kind]) fail(503, 'Este canal de notificaciones todavía no está configurado.');
     const address = body.kind === 'web' ? JSON.stringify(body.subscription) : JSON.stringify({ token: body.token });
     const hash = tokenHash(body.kind === 'web' ? body.subscription.endpoint : body.token);
+    const previous = store.get('SELECT member_id,address_hash FROM push_devices WHERE id=?', body.id);
+    // Shared phones may switch accounts with the same endpoint/token; a guessed UUID is insufficient.
+    if (previous && previous.member_id !== u.id && previous.address_hash !== hash) fail(403, 'Este identificador corresponde a otro dispositivo.');
     const duplicate = store.get('SELECT id FROM push_devices WHERE address_hash=? AND id<>?', hash, body.id); if (duplicate) fail(409, 'Este dispositivo ya tiene otra inscripción. Desactivala y volvé a activarlo.');
     if (!store.get('SELECT id FROM push_devices WHERE id=?', body.id) && Number(store.get('SELECT COUNT(*) n FROM push_devices WHERE member_id=?', u.id)?.n) >= 10) fail(422, 'Desactivá un dispositivo anterior antes de agregar otro.');
     store.run('INSERT INTO push_devices VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET member_id=excluded.member_id,session_hash=excluded.session_hash,kind=excluded.kind,address_json=excluded.address_json,address_hash=excluded.address_hash,label=excluded.label,updated_at=excluded.updated_at', body.id, u.id, tokenHash(session(req)), body.kind, address, hash, body.label, now(), now());

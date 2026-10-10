@@ -5,7 +5,7 @@ import type { Member } from '../shared/types.js';
 import { visitToken } from '../shared/visits.js';
 import { Store, now, tokenHash } from './store.js';
 
-export function registerVisits(app: Express, store: Store, user: (req: Request) => Member, fail: (status: number, message: string) => never) {
+export function registerVisits(app: Express, store: Store, user: (req: Request) => Member, fail: (status: number, message: string) => never, publicOrigin?: string) {
   const porter = (req: Request) => { const u = user(req); if (!['porter','admin'].includes(u.role)) fail(403, 'Solo portería puede registrar ingresos y salidas.'); return u; };
   const access = (req: Request) => {
     const u = user(req), id = String(req.params.id);
@@ -13,18 +13,18 @@ export function registerVisits(app: Express, store: Store, user: (req: Request) 
     if (!row || (u.role === 'resident' && row.host_id !== u.id)) fail(404, 'Visita no disponible.');
     return { u, id, row: row! };
   };
-  const tokenSchema = z.object({ code: z.string().max(100) }).strict();
-  function byToken(body: unknown) {
-    const { code } = tokenSchema.parse(body), token = visitToken(code);
+  const tokenSchema = z.object({ code: z.string().max(512) }).strict();
+  function byToken(req: Request) {
+    const { code } = tokenSchema.parse(req.body), token = visitToken(code, publicOrigin ?? `${req.protocol}://${req.get('host')}`);
     if (!token) fail(404, 'Pase no disponible.');
     return store.get('SELECT * FROM visits WHERE token_hash=?', tokenHash(token)) ?? fail(404, 'Pase no disponible.');
   }
   app.post('/api/visit-passes/view', (req, res) => {
-    const row = byToken(req.body), v = store.visit(String(row.id));
+    const row = byToken(req), v = store.visit(String(row.id));
     res.json({ state: v.state, startsAt: v.startsAt, endsAt: v.endsAt });
   });
   app.post('/api/visits/scan', (req, res) => {
-    const u = porter(req), row = byToken(req.body);
+    const u = porter(req), row = byToken(req);
     store.audit(u.id, 'visit_scanned', String(row.id)); res.json(store.visit(String(row.id)));
   });
   app.get('/api/visits', (req, res) => {

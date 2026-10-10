@@ -7,6 +7,7 @@ import { registerVisits } from './visits.js';
 import { registerNotifications, type Notifications } from './notifications.js';
 import { registerEmailNotifications, type EmailNotifications } from './email-notifications.js';
 import { registerReleases } from './releases.js';
+import { androidAssetLinks } from './android-app-links.js';
 
 class HttpError extends Error { constructor(readonly status: number, message: string) { super(message); } }
 function fail(status: number, message: string): never { throw new HttpError(status, message); }
@@ -30,6 +31,7 @@ export function createApp(store: Store, options: { demo?: boolean; name?: string
   const demo = Boolean(options.demo);
   const loginAttempts = new Map<string, { count: number; until: number }>();
   app.disable('x-powered-by');
+  app.get('/.well-known/assetlinks.json', (_req, res) => { res.set('Cache-Control', 'public, max-age=3600').json(androidAssetLinks); });
   app.use((_req, res, next) => {
     res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'DENY', 'Permissions-Policy': 'geolocation=(self), camera=(self), microphone=()' });
     next();
@@ -48,7 +50,23 @@ export function createApp(store: Store, options: { demo?: boolean; name?: string
   });
   const user = (req: Request) => store.session(cookie(req)) ?? fail(401, 'Ingresá para continuar.');
   const admin = (req: Request) => { const u = user(req); if (u.role !== 'admin') fail(403, 'Solo administración puede realizar esta acción.'); return u; };
-  registerVisits(app, store, user, fail);
+  app.get('/api/admin/readiness', (req, res) => {
+    admin(req);
+    const active = store.members();
+    const validDevices = store.all('SELECT d.member_id,d.kind FROM push_devices d JOIN members m ON m.id=d.member_id JOIN sessions s ON s.token_hash=d.session_hash AND s.member_id=d.member_id WHERE m.active=1 AND s.expires_at>?', now());
+    const count = (sql: string, ...args: (string | number)[]) => Number(store.get(sql, ...args)?.n ?? 0);
+    const since = new Date(Date.now() - 86400000).toISOString();
+    const summarize = (table: 'push_events' | 'email_jobs') => store.all(`SELECT status,COUNT(*) AS count FROM ${table} WHERE created_at>? GROUP BY status`, since);
+    res.json({
+      demo, sessionDays: 7,
+      members: { active: active.length, residents: active.filter(m => m.role === 'resident').length, porters: active.filter(m => m.role === 'porter').length, admins: active.filter(m => m.role === 'admin').length },
+      houses: { total: store.houses().length, mapped: count('SELECT COUNT(*) n FROM houses WHERE lat IS NOT NULL AND lng IS NOT NULL'), expected: store.get('SELECT expected_houses FROM neighborhood WHERE id=1')?.expected_houses ?? null },
+      push: { configured: options.notifications?.ready() ?? { web: false, android: false }, membersWithValidDevices: new Set(validDevices.map(d => d.member_id)).size, validDevices: validDevices.length, staleDevices: count('SELECT COUNT(*) n FROM push_devices') - validDevices.length, last24Hours: summarize('push_events') },
+      email: { configured: store.emailEnabled, optedInMembers: count('SELECT COUNT(*) n FROM members m LEFT JOIN email_preferences p ON p.member_id=m.id WHERE m.active=1 AND COALESCE(p.enabled,1)=1'), reservedLast24Hours: count('SELECT COUNT(*) n FROM email_send_budget WHERE reserved_at>?', since), last24Hours: summarize('email_jobs') },
+      hardwareReady: false,
+    });
+  });
+  registerVisits(app, store, user, fail, options.publicOrigin);
   registerNotifications(app, store, options.notifications, user, fail, cookie);
   registerEmailNotifications(app, store, user);
   const access = (req: Request) => { const u = user(req); const id = String(req.params.id); if (!store.canRead(id, u)) fail(404, 'Incidente no disponible.'); return { u, id, incident: store.incident(id) }; };
