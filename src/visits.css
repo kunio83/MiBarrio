@@ -1,5 +1,5 @@
 .visits-heading { gap: 12px; flex-wrap: wrap; }
-.visits-heading h1 { font-size: 24px; margin: 0; }
+.visits-heading h1 { font-size: 1.3333rem; margin: 0; }
 .visit-scan-actions, .detail-actions { display: flex; gap: 10px; flex-wrap: wrap; margin: 18px 0; }
 .visit-scan-actions > *, .detail-actions > * { flex: 1; }
 .qr-upload { position: relative; overflow: hidden; cursor: pointer; }
@@ -16,8 +16,8 @@
 .visit-row:hover { background: #f6f8f5; }
 .visit-row > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .visit-row strong, .visit-row small { display: block; }
-.visit-row small { color: #6a756d; margin-top: 4px; }
-.visit-state { display: inline-block; flex-shrink: 0; font-size: 12px; font-weight: 600; border-radius: 20px; padding: 7px 10px; background: #ecefeb; color: #58645c; }
+.visit-row small { color: #646e66; margin-top: 4px; }
+.visit-state { display: inline-block; flex-shrink: 0; font-size: 0.8889rem; font-weight: 600; border-radius: 20px; padding: 7px 10px; background: #ecefeb; color: #58645c; }
 .visit-state.authorized { color: #215139; background: #e4f3e8; }
 .visit-state.inside { color: #285985; background: #e7f0fb; }
 .visit-state.scheduled { color: #80621b; background: #faf1d6; }
@@ -28,15 +28,15 @@
 .visit-sheet input:not([type=checkbox]) { width: 100%; margin-top: 6px; min-width: 0; }
 .visit-info { margin: 18px 0; overflow-wrap: anywhere; }
 .visit-info p { margin: 8px 0; }
-.visit-log { font-size: 13px; color: #637167; overflow-wrap: anywhere; }
+.visit-log { font-size: 0.8889rem; color: #637167; overflow-wrap: anywhere; }
 .detail-history { margin-top: 18px; }
 .detail-history summary { min-height: 44px; cursor: pointer; padding: 12px 0; }
 .qr-camera { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: #18231c; border-radius: 14px; }
 .guest-pass { min-height: 100dvh; max-width: 440px; margin: auto; padding: 24px 16px; background: #f5f6f1; }
-.guest-brand { display: block; text-align: center; font-family: Manrope, sans-serif; font-weight: 800; font-size: 25px; margin: 12px 0 28px; color: #264d39; }
+.guest-brand { display: block; text-align: center; font-family: Manrope, sans-serif; font-weight: 800; font-size: 1.3889rem; margin: 12px 0 28px; color: #264d39; }
 .guest-pass-card { padding: 24px 20px; text-align: center; }
-.guest-pass-card h1 { font-size: 24px; margin: 0 0 18px; }
-.warning-text { color: #855d1a; font-size: 13px; line-height: 1.5; }
+.guest-pass-card h1 { font-size: 1.3333rem; margin: 0 0 18px; }
+.warning-text { color: #855d1a; font-size: 0.8889rem; line-height: 1.5; }
 .visits-panel .full { margin-top: 14px; }
 .notice.compact { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px; overflow-wrap: anywhere; }
-@media (max-width: 360px) { .visit-row { padding: 12px; } .visit-state { padding: 6px 8px; font-size: 11px; } }
+@media (max-width: 360px) { .visit-row { padding: 12px; } .visit-state { padding: 6px 8px; font-size: 0.8889rem; } }

@@ -19,6 +19,12 @@ pnpm site:verify
 
 Requiere Chrome instalado. `MIBARRIO_BROWSER=msedge` permite usar Edge; en Linux se puede usar `chromium` si está instalado. La automatización abre un navegador aislado y sin ventana. Las capturas quedan versionadas; el informe y las capturas de revisión en `.artifacts/` no se publican en Git. No son capturas nativas de Android.
 
+### Lectura y accesibilidad
+
+La interfaz usa texto principal de 18 px, texto secundario de 16 px y unidades relativas para respetar la ampliación del navegador. Los controles principales tienen un área de toque de al menos 48 px y foco de teclado visible. Avisos, formularios, navegación, mapas y tutoriales comparten estos ajustes.
+
+Después de `pnpm build`, ejecutar `pnpm accessibility:check` con Chrome instalado. El script revisa 11 pantallas usando axe con reglas WCAG 2.1 A/AA, comprueba desbordes a 320, 390 y 768 px con texto al 200 % y prueba el espaciado de texto de WCAG. Usa una base de prueba aislada; el informe y las capturas quedan en `.artifacts/accessibility/`. Estas comprobaciones automáticas no sustituyen una evaluación completa con lectores de pantalla y dispositivos reales.
+
 ### Qué falta para publicarla y usarla en el barrio
 
 1. **Publicación:** definir dominio/subdominio y destino VPS o Railway, configurar HTTPS y un volumen persistente, y crear el administrador real. El Docker y el ejemplo Nginx sirven presentación, tutoriales y app en el mismo dominio. No se desplegó todavía. GitHub Pages publica presentación y tutoriales; no ejecuta este backend. La app autenticada requiere Railway/VPS. Ver la sección Pages de DEPLOY.md.

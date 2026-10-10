@@ -12,6 +12,7 @@ import './app-layout.css';
 import './visits.css';
 import './public-site.css';
 import './notifications.css';
+import './accessibility.css';
 import { nativePushListeners, setupWebWorker } from './notifications';
 import { pagesMode } from './site-links';
 
