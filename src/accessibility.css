@@ -83,7 +83,7 @@ input[type=checkbox] { width: 24px; height: 24px; }
 .house-pin.draft, .incident-house-pin.affected-house { background: #8b4c13; }
 .house-pin.incident-house-pin { background: #425943; opacity: 1; }
 .house-pin.incident-house-pin.affected-house { background: #8b4c13; }
-.leaflet-container.leaflet-touch .leaflet-control-zoom a { width: 48px; height: 48px; line-height: 48px; }
+.leaflet-container .leaflet-control-zoom.leaflet-bar a { width: 48px; height: 48px; line-height: 48px; }
 .leaflet-container .leaflet-control-attribution { font-size: .8889rem; color: #243b33; background: #fffffff2; }
 .leaflet-control-attribution a { color: #173c32; }
 .public-site .site-button, .public-site .hero-copy > p,
