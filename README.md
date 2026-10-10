@@ -44,6 +44,7 @@ Versión funcional publicada, pendiente de las pruebas operativas del piloto ant
 - Autorización en servidor: ni portería ni administración pueden leer alertas privadas ajenas por su rol.
 - Portería confirma lectura; no se presenta como un servicio de seguridad ni toma la coordinación vecinal.
 - Confirmación de lectura, toma exclusiva del caso, liberación, resolución y cancelación con historial.
+- Audio opcional del emisor: mantener presionado para grabar y soltar para enviar; cancelación, reintento explícito y reproducción solo para destinatarios. Hasta tres mensajes de 30 segundos por aviso activo; conversión a MP3 en servidor. Ver configuración de FFmpeg en [DEPLOY.md](DEPLOY.md#audio-opcional-del-aviso).
 - Ubicación inicial y sesiones de hasta una hora, con consentimiento, vencimiento en servidor y detención. La web debe permanecer visible para actualizar GPS.
 - Registro de sirenas propias y preferencia de participación. Los equipos quedan **sin verificar ni conectar**.
 - Padrón administrable, bajas con revocación de sesiones y contactos, interfaz adaptable y manifest de aplicación.

@@ -8,6 +8,7 @@ import { registerNotifications, type Notifications } from './notifications.js';
 import { registerEmailNotifications, type EmailNotifications } from './email-notifications.js';
 import { registerReleases } from './releases.js';
 import { androidAssetLinks } from './android-app-links.js';
+import { registerAudio, type AudioConverter } from './audio.js';
 
 class HttpError extends Error { constructor(readonly status: number, message: string) { super(message); } }
 function fail(status: number, message: string): never { throw new HttpError(status, message); }
@@ -26,18 +27,19 @@ function cookie(req: Request) {
   return v?.slice('mb_session='.length) ?? '';
 }
 
-export function createApp(store: Store, options: { demo?: boolean; name?: string; secureCookie?: boolean; publicOrigin?: string; notifications?: Notifications; emailNotifications?: EmailNotifications; releaseDir?: string; apkUploadToken?: string } = {}) {
+export function createApp(store: Store, options: { demo?: boolean; name?: string; secureCookie?: boolean; publicOrigin?: string; notifications?: Notifications; emailNotifications?: EmailNotifications; releaseDir?: string; apkUploadToken?: string; audioConverter?: AudioConverter } = {}) {
   const app = express();
   const demo = Boolean(options.demo);
   const loginAttempts = new Map<string, { count: number; until: number }>();
   app.disable('x-powered-by');
   app.get('/.well-known/assetlinks.json', (_req, res) => { res.set('Cache-Control', 'public, max-age=3600').json(androidAssetLinks); });
   app.use((_req, res, next) => {
-    res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'DENY', 'Permissions-Policy': 'geolocation=(self), camera=(self), microphone=()' });
+    res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'DENY', 'Permissions-Policy': 'geolocation=(self), camera=(self), microphone=(self)' });
     next();
   });
   app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   registerReleases(app, options.releaseDir, options.apkUploadToken);
+  app.use('/api/incidents/:id/audio', express.json({ limit: '1400kb' }));
   app.use(express.json({ limit: '256kb' }));
   app.use('/api', (req, _res, next) => {
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
@@ -71,6 +73,7 @@ export function createApp(store: Store, options: { demo?: boolean; name?: string
   registerEmailNotifications(app, store, user);
   const access = (req: Request) => { const u = user(req); const id = String(req.params.id); if (!store.canRead(id, u)) fail(404, 'Incidente no disponible.'); return { u, id, incident: store.incident(id) }; };
   const owner = (req: Request) => { const r = access(req); if (r.incident.creator.id !== r.u.id) fail(403, 'Solo quien emitió el incidente puede realizar esta acción.'); return r; };
+  registerAudio(app, store, access, fail, options.audioConverter);
   const login = (res: express.Response, u: Member) => {
     res.cookie('mb_session', store.createSession(u.id), { httpOnly: true, sameSite: 'strict', secure: Boolean(options.secureCookie), maxAge: 7 * 86400000, path: '/' });
     res.json({ user: u });

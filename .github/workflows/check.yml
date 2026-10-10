@@ -17,4 +17,7 @@ jobs:
           node-version: 22.22.3
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: pnpm check
+        env:
+          FFMPEG_PATH: /usr/bin/ffmpeg

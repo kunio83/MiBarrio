@@ -1,0 +1,8 @@
+.incident-audio { border-top: 1px solid #c5cfca; margin-top: 1rem; padding-top: 1rem; }
+.incident-audio h3 { margin: 0 0 .5rem; font-size: 1.15rem; }
+.incident-audio .audio-hold { width: 100%; min-height: 64px; background: #18533c; color: white; font-weight: 700; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.incident-audio .audio-hold.recording { background: #b82c29; }
+.incident-audio-message { display: grid; gap: .5rem; padding: .75rem 0; }
+.incident-audio-message audio { width: 100%; min-width: 0; }
+.audio-record-actions { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin: .5rem 0; }
+.audio-status { margin: .5rem 0; overflow-wrap: anywhere; }

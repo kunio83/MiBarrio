@@ -28,7 +28,8 @@
     "tutorial:captures": "pnpm build && node --import tsx scripts/tutorial-captures.mts && pnpm build",
     "site:verify": "node --import tsx scripts/tutorial-captures.mts --verify-site",
     "accessibility:check": "node --import tsx scripts/accessibility-check.mts",
-    "visits:check": "node --import tsx scripts/visit-links-check.mts"
+    "visits:check": "node --import tsx scripts/visit-links-check.mts",
+    "audio:check": "pnpm build && node --import tsx scripts/audio-check.mts"
   },
   "dependencies": {
     "@capacitor/android": "^8.5.2",

@@ -60,6 +60,12 @@ export class Store {
         id TEXT PRIMARY KEY, incident_id TEXT NOT NULL REFERENCES incidents(id),
         actor_id TEXT NOT NULL REFERENCES members(id), action TEXT NOT NULL, created_at TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS incident_audio (
+        id TEXT PRIMARY KEY, incident_id TEXT NOT NULL REFERENCES incidents(id),
+        request_key TEXT NOT NULL, request_hash TEXT NOT NULL, created_at TEXT NOT NULL,
+        duration_ms INTEGER NOT NULL, bytes INTEGER NOT NULL, data_base64 TEXT NOT NULL,
+        UNIQUE(incident_id, request_key)
+      );
       CREATE TABLE IF NOT EXISTS tracking (
         id TEXT PRIMARY KEY, incident_id TEXT NOT NULL UNIQUE REFERENCES incidents(id),
         expires_at TEXT NOT NULL, stopped_at TEXT
@@ -236,6 +242,7 @@ export class Store {
       id, kind: r.kind as Incident['kind'], audience: r.kind === 'panic' || r.audience === 'community' ? 'community' : 'private', status: r.status as Incident['status'],
       creator: this.member(String(r.creator_id))!, createdAt: String(r.created_at), updatedAt: String(r.updated_at),
       note: String(r.note), claimedBy: r.claimed_by ? this.member(String(r.claimed_by)) : null,
+      audioMessages: this.all('SELECT id,created_at,duration_ms,bytes FROM incident_audio WHERE incident_id=? ORDER BY created_at,id', id).map(a => ({ id: String(a.id), createdAt: String(a.created_at), durationMs: Number(a.duration_ms), bytes: Number(a.bytes), mime: 'audio/mpeg' as const })),
       recipients: this.all('SELECT m.* FROM members m JOIN participants p ON p.member_id=m.id WHERE p.incident_id=?', id).map(m => this.toMember(m)),
       acknowledgedBy: this.all('SELECT member_id FROM participants WHERE incident_id=? AND acknowledged_at IS NOT NULL', id).map(p => String(p.member_id)),
       position: latest ? JSON.parse(String(latest.position_json)) as Position : r.position_json ? JSON.parse(String(r.position_json)) as Position : null,

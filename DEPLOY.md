@@ -164,6 +164,16 @@ Revisión del 9 de octubre de 2026, con pruebas aisladas y consultas de solo lec
 - Dispositivos con sesión vencida dejan de mostrarse como habilitados. Diagnóstico de error del proveedor sin exponer tokens, y endpoint de diagnóstico agregado `/api/admin/readiness`, solo para administración.
 - Un usuario no puede reemplazar una inscripción ajena únicamente con su identificador; cambiar de cuenta en el mismo teléfono conserva la comprobación del endpoint/token.
 
+### Audio opcional del aviso
+
+El emisor puede adjuntar hasta tres mensajes de 30 segundos a un aviso activo. Mantener presionado y soltar envía; deslizar hacia la izquierda cancela. También hay un modo sin mantener presionado. Cerrar la pantalla, bloquear el teléfono o salir de la app cancela la grabación. Los reintentos requieren una acción explícita y no duplican el audio.
+
+El servidor acepta como máximo 1 MiB por entrada y convierte WebM/MP4/Ogg a MP3 mono mediante FFmpeg, con recorte efectivo a 30 segundos, límite de concurrencia y timeout. Los audios y su metadata se guardan en SQLite, incluidos en `db:backup`; nunca se sirven como archivos públicos. La autorización usa los mismos destinatarios congelados del incidente, sin acceso implícito para administración/portería. Se emite una notificación informativa por audio; no se retrasa la alarma ni se reenvía el correo inicial.
+
+Docker instala FFmpeg automáticamente. Para desarrollo fuera de Docker, instalar FFmpeg y ponerlo en PATH o configurar `FFMPEG_PATH` con la ruta a su ejecutable. Sin FFmpeg, el envío devuelve un error de servicio y permite reintentar. Ejecutar `pnpm audio:check` con Chrome instalado y FFmpeg disponible; usa micrófono simulado y base aislada. La prueba de conversión en `pnpm test` se activa al definir `FFMPEG_PATH`; CI siempre la ejecuta. Para Android se agregó el permiso de micrófono, por lo que es necesario actualizar la APK.
+
+Validar todavía el permiso y la grabación/reproducción en teléfonos Android e iPhone reales. La conservación actual acompaña al historial del incidente; definir su plazo con el barrio antes del lanzamiento general. Una grabación pendiente se conserva solo en memoria mientras siga abierta su pantalla, no en almacenamiento offline. El uso de micrófono exige HTTPS (excepto localhost), y los formatos de grabación se detectan por dispositivo. Referencias: [MediaRecorder de WebKit](https://webkit.org/blog/11353/mediarecorder-api/), [formatos adicionales de Safari 18.4](https://webkit.org/blog/16574/webkit-features-in-safari-18-4/).
+
 ### Antes de invitar a todo el barrio
 
 1. **Recepción real:** resolver la prueba push fallida; probar Android bloqueado, app en segundo plano/cerrada, y Safari instalado en inicio en iPhone. Usar primero notificación de prueba; coordinar cualquier simulacro de pánico. Registrar recepción y apertura correctas, no solo aceptación del proveedor.

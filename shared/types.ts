@@ -5,12 +5,14 @@ export interface Member { id: string; name: string; house: string; role: Role; a
 export interface Position { lat: number; lng: number; accuracy: number; measuredAt: string; source: 'device' }
 export interface Tracking { id: string; expiresAt: string; stoppedAt: string | null }
 export interface House { code: string; label: string; lat: number | null; lng: number | null }
+export interface IncidentAudio { id: string; createdAt: string; durationMs: number; bytes: number; mime: 'audio/mpeg' }
 export interface Incident {
   id: string; kind: IncidentKind; audience: 'community' | 'private'; status: IncidentStatus; creator: Member;
   createdAt: string; updatedAt: string; note: string; claimedBy: Member | null;
   recipients: Member[]; acknowledgedBy: string[]; position: Position | null;
   positionReceivedAt: string | null; tracking: Tracking | null;
   events: { id: string; action: string; actor: string; createdAt: string }[];
+  audioMessages?: IncidentAudio[];
 }
 export interface Siren { id: string; label: string; model: string; communityOptIn: boolean; status: 'unverified' }
 export type VisitState = 'authorized' | 'scheduled' | 'expired' | 'cancelled' | 'inside' | 'exited' | 'unavailable';

@@ -8,6 +8,7 @@ COPY . .
 RUN pnpm build
 
 FROM public.ecr.aws/docker/library/node:22.22.3-bookworm-slim AS runtime
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3001 DATA_DIR=/app/data
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
