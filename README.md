@@ -203,3 +203,5 @@ La [comparación de pulsadores](entregables/pulsadores.html) incluye opciones ce
 El [plan completo](entregables/plan-mibarrio.html) documenta alcance, límites web, etapas y presupuesto. Esta primera iteración cubre la base local, no todo el plan de producción.
 
 Inscripción por enlace compartible desde Administración, aprobación de altas y varias cuentas por casa implementadas. Inicio incluye Mi casa para avisos exclusivos del hogar, con ubicación y audio opcionales.
+
+Novedades separadas de alarmas: mensajes privados de portería por casa, anuncios comunes y reportes con mapa/foto y estados. Disponibles desde Avisos → Novedades, con tutoriales paso a paso.

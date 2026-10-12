@@ -7,13 +7,16 @@ import { guides } from './tutorials';
 
 function Logo() { return <a className="site-logo" href={siteUrl('/')} aria-label="MiBarrio, presentación"><span><House size={23} /></span>MiBarrio<span className="logo-dot">.</span></a>; }
 const features = [
+  { icon: DoorOpen, title: 'Novedades de portería', text: 'Paquetes, alguien esperando y mensajes privados para una casa. Lectura confirmada y atención registrada por separado.' },
+  { icon: Bell, title: 'Avisos comunes', text: 'Agua, electricidad, portón y reuniones en una sección propia. Notificaciones informativas, sin activar la sirena de emergencia.' },
+  { icon: MapPin, title: 'Problemas del barrio', text: 'Reportes con ubicación y foto opcional. Mapa de pendientes y estados de reparación que actualizan portería o administración.' },
   { icon: Siren, title: 'Ayuda comunitaria', text: 'Un pánico para todos los miembros activos. Confirmación de lectura, un vecino que coordina y un historial del incidente.' },
   { icon: Bell, title: 'Tu círculo de confianza', text: 'Alertas privadas para las personas que elegís. Cada aviso conserva sus destinatarios, aunque después cambies tus contactos.' },
   { icon: Bell, title: 'Alarmas visibles y audibles', text: 'Pantalla roja para pánicos, sirena automática y confirmación de lectura. Push con la app cerrada al habilitar el dispositivo; correo adicional si el barrio configura su proveedor.' },
   { icon: MapPin, title: 'Ubicación compartida', text: 'Un punto GPS o una sesión de hasta una hora, con tu permiso. Podés detenerla. Las actualizaciones requieren la app visible.' },
   { icon: DoorOpen, title: 'Visitas, con autorización', text: 'Invitaciones con QR, horario y patente opcional. Portería verifica la identidad y registra un ingreso y su salida.' },
   { icon: House, title: 'Cada casa en el mapa', text: 'Un padrón flexible, ubicaciones que carga administración e importación desde Excel. Varias cuentas por vivienda.' },
-  { icon: ShieldCheck, title: 'Acceso del barrio', text: 'Correo y PIN de cuatro números, cuentas por invitación y perfiles de vecino, portería y administración.' },
+  { icon: ShieldCheck, title: 'Acceso del barrio', text: 'Correo y PIN de cuatro números, registro por enlace con aprobación, invitaciones y perfiles de vecino, portería y administración.' },
   { icon: MonitorSmartphone, title: 'Desde tu dispositivo', text: 'La misma interfaz y los mismos datos desde Chrome o la APK Android. El invitado puede abrir su pase sin instalar nada.' },
   { icon: Radio, title: 'Equipos propios', text: 'Registro de sirenas y preferencia de participación por vivienda. Su conexión y los pulsadores son la próxima etapa.', pending: true },
 ];

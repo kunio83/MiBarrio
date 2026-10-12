@@ -2,6 +2,7 @@ import type { Express, Request } from 'express';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { Store, now, tokenHash } from './store.js';
+import { canReadNotice } from './notices.js';
 import type { Member } from '../shared/types.js';
 
 export type PushPayload = { title: string; body: string; url: string; tag: string; recipientId: string; eventId: string; severity: 'panic' | 'alert' | 'info' };
@@ -20,6 +21,7 @@ export class Notifications {
   private valid(event: Record<string, unknown>) {
     if (String(event.expires_at) <= now() || !this.store.member(String(event.recipient_id))?.active) return false;
     if (event.subject_type === 'test') return true;
+    if (event.subject_type === 'notice') return canReadNotice(this.store,String(event.subject_id),this.store.member(String(event.recipient_id))!);
     if (event.subject_type === 'incident') {
       const i = this.store.get('SELECT status FROM incidents WHERE id=?', String(event.subject_id));
       const member = this.store.member(String(event.recipient_id))!;
@@ -61,7 +63,7 @@ export class Notifications {
           const house = !panic && !!incidentRow?.household && event.event === 'created';
           const alert = event.subject_type === 'incident' && event.event === 'created';
           const audio = event.subject_type === 'incident' && String(event.event).startsWith('audio_added:');
-          const payload: PushPayload = { title: panic ? '🚨 Pánico comunitario · MiBarrio' : house ? '🏠 Aviso de tu casa · MiBarrio' : alert ? '⚠️ Alerta recibida · MiBarrio' : 'MiBarrio', body: panic ? 'PÁNICO EN EL BARRIO. Abrí el aviso y confirmá lectura.' : house ? 'Alguien de tu casa envió un aviso. Abrí MiBarrio y confirmá lectura.' : alert ? 'Un vecino necesita atención. Abrí el aviso y confirmá lectura.' : event.subject_type === 'test' ? 'Notificación de prueba. Abrí MiBarrio para confirmar que la recibiste.' : event.subject_type === 'visit' ? 'Hay una novedad de visitas. Abrí MiBarrio para verla.' : audio ? 'El vecino agregó un audio al aviso. Abrí MiBarrio para escucharlo.' : 'Hay un aviso para vos. Abrí MiBarrio para verlo.', url: event.subject_type === 'incident' ? `/app?incident=${event.subject_id}` : event.subject_type === 'visit' ? '/app?section=visits' : '/app?section=notifications', tag: `mibarrio-${id}`, recipientId: member, eventId: id, severity: panic ? 'panic' : alert ? 'alert' : 'info' };
+          const payload: PushPayload = { title: panic ? '🚨 Pánico comunitario · MiBarrio' : house ? '🏠 Aviso de tu casa · MiBarrio' : alert ? '⚠️ Alerta recibida · MiBarrio' : 'MiBarrio', body: panic ? 'PÁNICO EN EL BARRIO. Abrí el aviso y confirmá lectura.' : house ? 'Alguien de tu casa envió un aviso. Abrí MiBarrio y confirmá lectura.' : alert ? 'Un vecino necesita atención. Abrí el aviso y confirmá lectura.' : event.subject_type === 'test' ? 'Notificación de prueba. Abrí MiBarrio para confirmar que la recibiste.' : event.subject_type === 'notice' ? 'Tenés una novedad del barrio. Abrí MiBarrio para verla.' : event.subject_type === 'visit' ? 'Hay una novedad de visitas. Abrí MiBarrio para verla.' : audio ? 'El vecino agregó un audio al aviso. Abrí MiBarrio para escucharlo.' : 'Hay un aviso para vos. Abrí MiBarrio para verlo.', url: event.subject_type === 'incident' ? `/app?incident=${event.subject_id}` : event.subject_type === 'notice' ? '/app?section=news-'+String(this.store.get('SELECT kind FROM neighborhood_notices WHERE id=?',String(event.subject_id))?.kind??'porter') : event.subject_type === 'visit' ? '/app?section=visits' : '/app?section=notifications', tag: `mibarrio-${id}`, recipientId: member, eventId: id, severity: panic ? 'panic' : alert ? 'alert' : 'info' };
           try {
             await this.sender.send(String(device.kind), String(device.address_json), payload);
             this.store.run("UPDATE push_deliveries SET status='accepted',lease_until=NULL,last_code=NULL WHERE id=?", String(delivery.id));

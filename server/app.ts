@@ -7,6 +7,7 @@ import { registerVisits } from './visits.js';
 import { registerNotifications, type Notifications } from './notifications.js';
 import { registerEmailNotifications, type EmailNotifications } from './email-notifications.js';
 import { registerReleases } from './releases.js';
+import { registerNotices } from './notices.js';
 import { registerEnrollment } from './enrollment.js';
 import { androidAssetLinks } from './android-app-links.js';
 import { registerAudio, type AudioConverter } from './audio.js';
@@ -41,6 +42,7 @@ export function createApp(store: Store, options: { demo?: boolean; name?: string
   app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   registerReleases(app, options.releaseDir, options.apkUploadToken);
   app.use('/api/incidents/:id/audio', express.json({ limit: '1400kb' }));
+  app.use('/api/neighborhood-notices', express.json({ limit: '900kb' }));
   app.use(express.json({ limit: '256kb' }));
   app.use('/api', (req, _res, next) => {
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
@@ -76,6 +78,7 @@ export function createApp(store: Store, options: { demo?: boolean; name?: string
   const owner = (req: Request) => { const r = access(req); if (r.incident.creator.id !== r.u.id) fail(403, 'Solo quien emitió el incidente puede realizar esta acción.'); return r; };
   registerAudio(app, store, access, fail, options.audioConverter);
   registerEnrollment(app, store, admin, fail, options.publicOrigin);
+  registerNotices(app, store, user, fail);
   const login = (res: express.Response, u: Member) => {
     res.cookie('mb_session', store.createSession(u.id), { httpOnly: true, sameSite: 'strict', secure: Boolean(options.secureCookie), maxAge: 7 * 86400000, path: '/' });
     res.json({ user: u });

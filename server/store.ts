@@ -160,6 +160,10 @@ export class Store {
     ); CREATE INDEX IF NOT EXISTS registrations_status ON registration_requests(status,created_at);`);
     if (!this.all('PRAGMA table_info(incidents)').some(r => r.name === 'household')) this.db.exec('ALTER TABLE incidents ADD COLUMN household INTEGER NOT NULL DEFAULT 0');
     if (!this.all('PRAGMA table_info(incidents)').some(r => r.name === 'creator_house')) { this.db.exec('ALTER TABLE incidents ADD COLUMN creator_house TEXT'); this.db.exec('UPDATE incidents SET creator_house=(SELECT house FROM members WHERE members.id=incidents.creator_id)'); }
+    this.db.exec(`CREATE TABLE IF NOT EXISTS neighborhood_notices(id TEXT PRIMARY KEY,kind TEXT NOT NULL CHECK(kind IN ('porter','community','report')),category TEXT NOT NULL,title TEXT NOT NULL,body TEXT NOT NULL,house TEXT,author_id TEXT NOT NULL REFERENCES members(id),created_at TEXT NOT NULL,updated_at TEXT NOT NULL,status TEXT NOT NULL CHECK(status IN ('pending','doing','resolved','archived')),lat REAL,lng REAL,photo_base64 TEXT,request_key TEXT NOT NULL,request_hash TEXT NOT NULL,updated_by TEXT REFERENCES members(id),UNIQUE(author_id,request_key));
+    CREATE TABLE IF NOT EXISTS notice_recipients(notice_id TEXT NOT NULL REFERENCES neighborhood_notices(id),member_id TEXT NOT NULL REFERENCES members(id),PRIMARY KEY(notice_id,member_id));
+    CREATE TABLE IF NOT EXISTS notice_reads(notice_id TEXT NOT NULL REFERENCES neighborhood_notices(id),member_id TEXT NOT NULL REFERENCES members(id),created_at TEXT NOT NULL,PRIMARY KEY(notice_id,member_id));
+    CREATE INDEX IF NOT EXISTS notice_kind_created ON neighborhood_notices(kind,created_at,id);`);
     const neighborhoodColumns = this.all('PRAGMA table_info(neighborhood)');
     for (const [column, type] of [['center_lat', 'REAL'], ['center_lng', 'REAL'], ['expected_houses', 'INTEGER']] as const) {
       if (!neighborhoodColumns.some(r => r.name === column)) this.db.exec(`ALTER TABLE neighborhood ADD COLUMN ${column} ${type}`);

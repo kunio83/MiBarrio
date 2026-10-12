@@ -17,6 +17,6 @@ export function memberAppPath(value: string, origin: string): string | null {
     const incident = url.searchParams.get('incident');
     if (incident && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(incident)) return `/app?incident=${incident}`;
     const section = url.searchParams.get('section');
-    return section && ['visits', 'notifications'].includes(section) ? `/app?section=${section}` : null;
+    return section && ['visits', 'notifications', 'news', 'news-porter', 'news-community', 'news-report'].includes(section) ? `/app?section=${section}` : null;
   } catch { return null; }
 }
