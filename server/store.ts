@@ -153,6 +153,13 @@ export class Store {
     if (!this.all('PRAGMA table_info(incidents)').some(r => r.name === 'audience')) {
       this.db.exec("ALTER TABLE incidents ADD COLUMN audience TEXT NOT NULL DEFAULT 'private' CHECK(audience IN ('private','community'))");
     }
+    this.db.exec(`CREATE TABLE IF NOT EXISTS registration_requests (
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, house TEXT NOT NULL, email TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),
+      created_at TEXT NOT NULL, reviewed_at TEXT, reviewed_by TEXT REFERENCES members(id), request_key TEXT NOT NULL UNIQUE
+    ); CREATE INDEX IF NOT EXISTS registrations_status ON registration_requests(status,created_at);`);
+    if (!this.all('PRAGMA table_info(incidents)').some(r => r.name === 'household')) this.db.exec('ALTER TABLE incidents ADD COLUMN household INTEGER NOT NULL DEFAULT 0');
+    if (!this.all('PRAGMA table_info(incidents)').some(r => r.name === 'creator_house')) { this.db.exec('ALTER TABLE incidents ADD COLUMN creator_house TEXT'); this.db.exec('UPDATE incidents SET creator_house=(SELECT house FROM members WHERE members.id=incidents.creator_id)'); }
     const neighborhoodColumns = this.all('PRAGMA table_info(neighborhood)');
     for (const [column, type] of [['center_lat', 'REAL'], ['center_lng', 'REAL'], ['expected_houses', 'INTEGER']] as const) {
       if (!neighborhoodColumns.some(r => r.name === column)) this.db.exec(`ALTER TABLE neighborhood ADD COLUMN ${column} ${type}`);
@@ -239,8 +246,8 @@ export class Store {
     const live = trackingRow && !trackingRow.stopped_at && String(trackingRow.expires_at) > now();
     const latest = live ? this.get('SELECT position_json,received_at FROM tracking_points WHERE tracking_id=? ORDER BY measured_at DESC LIMIT 1', String(trackingRow.id)) : null;
     return {
-      id, kind: r.kind as Incident['kind'], audience: r.kind === 'panic' || r.audience === 'community' ? 'community' : 'private', status: r.status as Incident['status'],
-      creator: this.member(String(r.creator_id))!, createdAt: String(r.created_at), updatedAt: String(r.updated_at),
+      id, kind: r.kind as Incident['kind'], audience: r.kind === 'panic' || r.audience === 'community' ? 'community' : r.household ? 'house' : 'private', status: r.status as Incident['status'],
+      creator: { ...this.member(String(r.creator_id))!, house: r.creator_house == null ? this.member(String(r.creator_id))!.house : String(r.creator_house) }, createdAt: String(r.created_at), updatedAt: String(r.updated_at),
       note: String(r.note), claimedBy: r.claimed_by ? this.member(String(r.claimed_by)) : null,
       audioMessages: this.all('SELECT id,created_at,duration_ms,bytes FROM incident_audio WHERE incident_id=? ORDER BY created_at,id', id).map(a => ({ id: String(a.id), createdAt: String(a.created_at), durationMs: Number(a.duration_ms), bytes: Number(a.bytes), mime: 'audio/mpeg' as const })),
       recipients: this.all('SELECT m.* FROM members m JOIN participants p ON p.member_id=m.id WHERE p.incident_id=?', id).map(m => this.toMember(m)),

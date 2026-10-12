@@ -1,0 +1,9 @@
+.enrollment-admin { padding: 1rem; margin: 1rem 0; }
+.registration-row { display: grid; gap: .5rem; border-top: 1px solid #c5cfca; padding: 1rem 0; overflow-wrap: anywhere; }
+.member-list .person-row { flex-wrap: wrap; }
+.member-house { width: 100%; padding-bottom: .5rem; }
+.member-house label { margin-bottom: .5rem; }
+.enrollment-admin h2 { font-size: 1.25rem; }
+
+.enrollment-page { display: block; }
+.enrollment-page .login-panel { min-height: 100dvh; }

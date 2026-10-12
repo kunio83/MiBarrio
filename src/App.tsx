@@ -1,3 +1,5 @@
+import { Enrollment, EnrollmentAdmin, MemberHouse } from './Enrollment';
+import './enrollment.css';
 import { AndroidUpdates } from './AndroidUpdates';
 import { IncidentAudio } from './IncidentAudio';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
@@ -21,7 +23,7 @@ const initials = (name: string) => name.split(' ').slice(0, 2).map(s => s[0]).jo
 const roleLabel = (u: Member) => u.role === 'porter' ? 'Portería' : u.role === 'admin' ? 'Administración' : `Casa ${u.house}`;
 const dateLabel = (s: string) => new Date(s).toLocaleString('es-AR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const statusLabel = { open: 'Esperando respuesta', claimed: 'Un vecino está ayudando', resolved: 'Resuelto', cancelled: 'Cancelado' };
-const incidentLabel = (i: Incident) => i.kind === 'panic' ? 'Pánico comunitario' : i.audience === 'community' ? 'Aviso al barrio' : 'Alerta privada';
+const incidentLabel = (i: Incident) => i.kind === 'panic' ? 'Pánico comunitario' : i.audience === 'community' ? 'Aviso al barrio' : i.audience === 'house' ? 'Aviso a mi casa' : 'Alerta privada';
 const isActive = (i: Incident) => i.status === 'open' || i.status === 'claimed';
 const trackingLive = (i: Incident) => i.tracking && !i.tracking.stoppedAt && Date.parse(i.tracking.expiresAt) > Date.now() && isActive(i);
 const FeedbackContext = createContext('');
@@ -51,6 +53,7 @@ function Login({ onLogin }: { onLogin: () => void }) {
   const [email, setEmail] = useState(''); const [emailConfirmation, setEmailConfirmation] = useState(''); const [pin, setPin] = useState('');
   const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
   const token = new URLSearchParams(location.search).get('invitation');
+  const [pending, setPending] = useState('');
   const [invite, setInvite] = useState<{ name: string; house: string; role: string } | null>(null);
   useEffect(() => {
     void api<Config>('/status').then(async c => { setConfig(c); if (c.demo) setAccounts(await api<Member[]>('/demo-accounts')); }).catch(e => setError(e.message));
@@ -62,7 +65,8 @@ function Login({ onLogin }: { onLogin: () => void }) {
     setBusy(true); setError('');
     void unlockAlarmSound().catch(() => {});
     try {
-      await api(token ? '/register' : '/login', 'POST', token ? { token, email, emailConfirmation, pin } : { email, pin });
+      const result = await api<{ pending?: boolean; status?: string }>(token ? '/register' : '/login', 'POST', token ? { token, email, emailConfirmation, pin } : { email, pin });
+      if (result.pending) { setPending(result.status === 'rejected' ? 'Tu solicitud no fue aprobada. Consultá a administración.' : 'Tu cuenta está pendiente de aprobación. Volvé a ingresar cuando administración la apruebe.'); return; }
       if (token) history.replaceState({}, '', '/app');
       onLogin();
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
@@ -74,6 +78,7 @@ function Login({ onLogin }: { onLogin: () => void }) {
   }
   return <div className="login-page"><div className="login-story"><Brand /><span className="eyebrow">CARLOS SPEGAZZINI · EZEIZA</span><h1>Tu barrio,<br />más cerca.</h1><p>Una comunidad conectada.<br />Vecinos que se acompañan.</p><Neighborhood /><div className="story-foot"><ShieldCheck size={18} /> Nos cuidamos entre todos</div></div>
     <div className="login-panel"><div className="login-box"><span className="eyebrow">BIENVENIDO A MIBARRIO</span><h2>{token ? 'Sumate a tu comunidad' : 'Entrá a tu barrio'}</h2><p className="muted">{invite ? `${invite.name} · ${invite.role === 'porter' ? 'Portería' : `Casa ${invite.house}`}` : 'Usá tu correo y tu PIN de 4 números.'}</p>
+      {pending && <p className="notice" role="status">{pending}</p>}
       {token && !invite ? <p className="notice">{error || 'Comprobando invitación…'}</p> : <form onSubmit={submit}>
         <label>Correo electrónico<input type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="tu@email.com" required maxLength={254} /></label>
         {token && <label>Reingresá tu correo<input type="email" name="emailConfirmation" autoComplete="off" autoCapitalize="none" spellCheck={false} value={emailConfirmation} onChange={e => setEmailConfirmation(e.target.value)} placeholder="Escribí nuevamente tu correo" required maxLength={254} /></label>}
@@ -90,13 +95,16 @@ function Neighborhood() {
 }
 
 type Tab = 'home' | 'activity' | 'visits' | 'neighbors' | 'account' | 'sirens' | 'admin' | 'setup' | 'notifications';
-type Dialog = { kind: 'panic' | 'alert' | 'contacts' | 'siren' | 'invite' | 'incident'; id?: string } | null;
+type Dialog = { kind: 'panic' | 'alert' | 'house' | 'contacts' | 'siren' | 'invite' | 'incident'; id?: string } | null;
 export function App() {
+  const readEnrollment = () => new URLSearchParams(location.hash.slice(1)).get('alta');
+  const [enrollment, setEnrollment] = useState(readEnrollment);
   const readPass = () => new URLSearchParams(location.hash.slice(1)).get('visita');
   const [token, setToken] = useState(readPass);
   const readScan = () => visitToken(new URLSearchParams(location.hash.slice(1)).get('pase') ?? '');
   const [scanToken, setScanToken] = useState(readScan);
-  useEffect(() => { const update = () => { setToken(readPass()); setScanToken(readScan()); }; window.addEventListener('hashchange', update); window.addEventListener('popstate', update); return () => { window.removeEventListener('hashchange', update); window.removeEventListener('popstate', update); }; }, []);
+  useEffect(() => { const update = () => { setToken(readPass()); setScanToken(readScan()); setEnrollment(readEnrollment()); }; window.addEventListener('hashchange', update); window.addEventListener('popstate', update); return () => { window.removeEventListener('hashchange', update); window.removeEventListener('popstate', update); }; }, []);
+  if (enrollment !== null) return <Enrollment key={enrollment} token={enrollment} onDone={() => { history.replaceState({}, '', '/app'); window.dispatchEvent(new PopStateEvent('popstate')); }} />;
   if (token !== null) return <GuestVisitPass key={token} token={token} />;
   const privateRoute = Capacitor.isNativePlatform() || /^\/app\/?$/.test(location.pathname) || new URLSearchParams(location.search).has('invitation');
   return privateRoute ? <MemberApp scanToken={scanToken} /> : <PublicSite />;
@@ -176,11 +184,11 @@ function MemberApp({ scanToken }: { scanToken: string | null }) {
     try { const p = await getPosition(); await api(`/incidents/${id}/position`, 'POST', p); await refresh(); }
     catch (e) { setMessage((e as Error).message); }
   }
-  async function emit(kind: IncidentKind, recipients: string[], note: string, gps: boolean, track: boolean) {
+  async function emit(kind: IncidentKind, recipients: string[], note: string, gps: boolean, track: boolean, audience: 'private' | 'house' = 'private') {
     setBusy(true); setMessage('');
-    const fingerprint = JSON.stringify({ kind, recipients: [...recipients].sort(), note });
+    const fingerprint = JSON.stringify({ kind, audience, recipients: [...recipients].sort(), note });
     if (!lastRequest.current || lastRequest.current.fingerprint !== fingerprint) lastRequest.current = { key: crypto.randomUUID(), body: null, fingerprint };
-    const body = { kind, recipients, note, requestKey: lastRequest.current.key };
+    const body = { kind, audience, recipients, note, requestKey: lastRequest.current.key };
     lastRequest.current.body = body;
     try {
       const created = await api<Incident>('/incidents', 'POST', body);
@@ -224,6 +232,7 @@ function MemberApp({ scanToken }: { scanToken: string | null }) {
           <button className="private-trigger" disabled={busy || !online} onClick={() => setDialog({ kind: 'alert' })}>
             <Bell size={25} /><span><strong>{user.role === 'porter' ? 'Aviso al barrio' : 'Alerta privada'}</strong><small>{user.role === 'porter' ? 'Todos los vecinos' : 'Elegí quién recibe'}</small></span><ChevronRight size={21} />
           </button>
+          {user.role !== 'porter' && <button className="private-trigger" disabled={busy || !online} onClick={() => setDialog({ kind: 'house' })}><House size={25} /><span><strong>Mi casa</strong><small>Solo quienes viven conmigo</small></span><ChevronRight size={21} /></button>}
           {active.length > 0 && <button className="home-active" onClick={() => changeTab('activity')}><span className="status-dot" />{active.length} {active.length === 1 ? 'aviso activo' : 'avisos activos'}<ChevronRight size={17} /></button>}
         </section>}
         {tab === 'account' && <><PageHeading eyebrow="MIBARRIO" title="Mi cuenta" description={roleLabel(user)} /><section className="surface account-card"><div className="account-identity"><Avatar user={user} /><strong>{user.name}</strong></div><button className="account-link" onClick={() => changeTab('notifications')}><Bell size={22} /><span>Notificaciones</span><ChevronRight size={19} /></button><button className="account-link" onClick={() => changeTab('neighbors')}><Users size={22} /><span>Vecinos y contactos</span><ChevronRight size={19} /></button><button className="account-link" onClick={() => changeTab('sirens')}><Radio size={22} /><span>Mi sirena</span><ChevronRight size={19} /></button>{user.role === 'admin' && <><button className="account-link" onClick={() => changeTab('setup')}><House size={22} /><span>Barrio y casas</span><ChevronRight size={19} /></button><button className="account-link" onClick={() => changeTab('admin')}><ShieldCheck size={22} /><span>Administración</span><ChevronRight size={19} /></button></>}<button className="account-link danger-text" disabled={busy} onClick={() => void perform(async () => { await api('/logout', 'POST'); setData(null); setDialog(null); setTrackingId(null); setTab('home'); })}><LogOut size={22} /><span>Cerrar sesión</span></button></section></>}
@@ -233,12 +242,12 @@ function MemberApp({ scanToken }: { scanToken: string | null }) {
         {tab === 'activity' && <><PageHeading eyebrow="TU COMUNIDAD, AL DÍA" title={user.role === 'porter' ? 'Avisos para portería' : 'Actividad del barrio'} description="Solo aparecen los incidentes que emitiste o para los que sos destinatario." /><div className="activity-summary"><span><strong>{active.length}</strong> incidentes activos</span><span><strong>{data.incidents.filter(i => !isActive(i)).length}</strong> finalizados</span></div><div className="surface incident-list">{data.incidents.length ? data.incidents.map(i => <IncidentRow key={i.id} incident={i} onClick={() => setDialog({ kind: 'incident', id: i.id })} />) : <div className="empty-state"><Bell size={34} /><h3>Todavía no hay incidentes</h3><p>Podés hacer una prueba desde Inicio y verla con otro perfil.</p></div>}</div></>}
         {tab === 'neighbors' && <><PageHeading eyebrow="PERSONAS QUE ESTÁN CERCA" title="Mis vecinos" description={user.role === 'porter' ? 'Tus avisos llegan a todo el barrio.' : 'Elegí tus contactos de confianza.'} /><div className="section-heading neighbors-heading"><span>{data.members.filter(m => m.id !== user.id).length} miembros activos</span>{user.role !== 'porter' && <button className="button primary" disabled={!online} onClick={() => setDialog({ kind: 'contacts' })}>Editar contactos<Plus size={17} /></button>}</div>{data.houses.length > 0 && <details className="neighborhood-map"><summary>Casas del barrio · {data.houses.length}</summary><HouseMap houses={data.houses} onSelect={h => { const url = houseMapUrl(h); if (url) window.open(url, '_blank', 'noopener,noreferrer'); }} /></details>}<div className="neighbor-grid">{data.members.filter(m => m.id !== user.id).map(m => <div className="surface neighbor-card" key={m.id}><Avatar user={m} /><div><h3>{m.name}</h3><p>{roleLabel(m)}</p>{data.contacts.includes(m.id) && <span className="trust-label"><Check size={13} />En tu círculo</span>}{m.role === 'porter' && <small>Personal de acceso. Sin servicio de seguridad.</small>}</div></div>)}</div></>}
         {tab === 'sirens' && <><PageHeading eyebrow="EQUIPOS DE TU VIVIENDA" title="Mi sirena" description="Cada casa decide si participa. Solo el dueño puede administrar su equipo." /><div className="notice"><Radio size={22} /><div><strong>Sirenas sin conectar</strong><p>Guardá tu equipo. La conexión física está pendiente.</p></div></div><button className="button primary" disabled={!online} onClick={() => setDialog({ kind: 'siren' })}><Plus size={18} />Registrar equipo</button><div className="siren-list">{data.sirens.map(s => <SirenCard key={s.id} siren={s} busy={busy || !online} onToggle={() => void perform(() => api(`/sirens/${s.id}`, 'PATCH', { communityOptIn: !s.communityOptIn }))} onRemove={() => void perform(() => api(`/sirens/${s.id}`, 'DELETE'))} />)}{!data.sirens.length && <div className="surface empty-state"><Radio size={34} /><h3>Sin equipos</h3><p>La sirena es opcional.</p></div>}</div></>}
-        {tab === 'admin' && user.role === 'admin' && <><PageHeading eyebrow="GESTIÓN DE LA COMUNIDAD" title="Administración" description="Vecinos y portería." /><button className="button primary" disabled={!online} onClick={() => setDialog({ kind: 'invite' })}><Plus size={18} />Crear invitación</button><div className="notice"><ShieldCheck size={21} /><p>Las alertas privadas respetan sus destinatarios.</p></div><div className="surface member-list">{data.members.map(m => <div key={m.id} className="person-row"><Avatar user={m} /><span><strong>{m.name}</strong><small>{roleLabel(m)}</small></span>{m.id !== user.id && <button className="text-button danger-text" disabled={busy || !online} onClick={() => { if (confirm(`¿Dar de baja a ${m.name}? Se cerrarán sus sesiones y se revocarán sus accesos.`)) void perform(() => api(`/admin/members/${m.id}`, 'PATCH', { active: false }), 'Cuenta dada de baja.'); }}>Dar de baja</button>}</div>)}</div></>}
+        {tab === 'admin' && user.role === 'admin' && <><PageHeading eyebrow="GESTIÓN DE LA COMUNIDAD" title="Administración" description="Vecinos y portería." /><EnrollmentAdmin houses={data.houses} onUpdated={refresh} /><button className="button primary" disabled={!online} onClick={() => setDialog({ kind: 'invite' })}><Plus size={18} />Crear invitación</button><div className="notice"><ShieldCheck size={21} /><p>Las alertas privadas respetan sus destinatarios.</p></div><div className="surface member-list">{data.members.map(m => <div key={m.id} className="person-row"><Avatar user={m} /><span><strong>{m.name}</strong><small>{roleLabel(m)}</small></span>{m.id !== user.id && <button className="text-button danger-text" disabled={busy || !online} onClick={() => { if (confirm(`¿Dar de baja a ${m.name}? Se cerrarán sus sesiones y se revocarán sus accesos.`)) void perform(() => api(`/admin/members/${m.id}`, 'PATCH', { active: false }), 'Cuenta dada de baja.'); }}>Dar de baja</button>}{m.role !== 'porter' && <MemberHouse member={m} houses={data.houses} disabled={busy || !online} onSaved={refresh} />}</div>)}</div></>}
 
       </main>
     </div>
     <nav className="bottom-tabs" aria-label="Navegación principal">{nav.map(n => <button key={n.id} className={(tab === n.id || (n.id === 'account' && ['notifications', 'neighbors', 'sirens', 'admin', 'setup'].includes(tab))) ? 'selected' : ''} aria-current={(tab === n.id || (n.id === 'account' && ['notifications', 'neighbors', 'sirens', 'admin', 'setup'].includes(tab))) ? 'page' : undefined} onClick={() => changeTab(n.id)}><span className="tab-icon">{n.icon}{((n.id === 'activity' && active.length > 0) || (n.id === 'visits' && data.pendingVisits > 0)) && <span className="tab-badge">{n.id === 'visits' ? data.pendingVisits : active.length}</span>}</span><span>{n.label}</span></button>)}</nav>
-    {dialog?.kind === 'panic' || dialog?.kind === 'alert' ? <EmitDialog kind={dialog.kind} data={data} busy={busy} onClose={() => { if (!busy) setDialog(null); }} onEmit={emit} /> : null}
+    {dialog?.kind === 'panic' || dialog?.kind === 'alert' || dialog?.kind === 'house' ? <EmitDialog audience={dialog.kind === 'house' ? 'house' : 'private'} kind={dialog.kind === 'house' ? 'alert' : dialog.kind} data={data} busy={busy} onClose={() => { if (!busy) setDialog(null); }} onEmit={emit} /> : null}
     {dialog?.kind === 'contacts' && user.role !== 'porter' && <ContactsDialog data={data} busy={busy} onClose={() => setDialog(null)} onSave={async ids => { if (await perform(() => api('/contacts', 'PUT', { ids }), 'Tu círculo se actualizó.')) setDialog(null); }} />}
     {dialog?.kind === 'siren' && <SirenDialog busy={busy} onClose={() => setDialog(null)} onSave={async (label, model) => { if (await perform(() => api('/sirens', 'POST', { label, model }), 'Equipo registrado. Falta validar y conectar el hardware.')) setDialog(null); }} />}
     {dialog?.kind === 'invite' && <InviteDialog houses={data.houses} busy={busy} onClose={() => setDialog(null)} create={body => api<{ token: string; expiresAt: string }>('/admin/invitations', 'POST', body)} />}
@@ -257,18 +266,20 @@ function ContactsDialog({ data, busy, onSave, onClose }: { data: Bootstrap; busy
   const [selected, setSelected] = useState(data.contacts.filter(id => data.members.some(m => m.id === id)));
   return <Modal title="Mis contactos" onClose={onClose}><p className="muted">Contactos sugeridos para próximas alertas.</p><MemberChoices members={data.members.filter(m => m.id !== data.user.id)} selected={selected} onChange={setSelected} /><button className="button primary full" disabled={busy} onClick={() => onSave(selected)}>{busy ? 'Guardando…' : `Guardar ${selected.length} contactos`}<Check size={18} /></button></Modal>;
 }
-function EmitDialog({ kind, data, busy, onClose, onEmit }: { kind: IncidentKind; data: Bootstrap; busy: boolean; onClose: () => void; onEmit: (kind: IncidentKind, recipients: string[], note: string, gps: boolean, track: boolean) => void }) {
+function EmitDialog({ audience = 'private', kind, data, busy, onClose, onEmit }: { audience?: 'private' | 'house'; kind: IncidentKind; data: Bootstrap; busy: boolean; onClose: () => void; onEmit: (kind: IncidentKind, recipients: string[], note: string, gps: boolean, track: boolean, audience?: 'private' | 'house') => void }) {
   const [selected, setSelected] = useState(data.contacts.filter(id => data.members.some(m => m.id === id)));
   const community = kind === 'panic' || data.user.role === 'porter';
+  const household = !community && audience === 'house';
+  const houseMembers = data.members.filter(m => m.id !== data.user.id && m.role !== 'porter' && m.house === data.user.house);
   const [note, setNote] = useState(''); const [gps, setGps] = useState(data.user.role !== 'porter'); const [track, setTrack] = useState(false);
-  return <Modal title={kind === 'panic' ? 'Confirmar pánico' : community ? 'Aviso al barrio' : 'Enviar alerta'} onClose={onClose}>
-    <div className={`emit-explanation ${kind}`}><span className={`event-icon ${kind}`}>{kind === 'panic' ? <SirenIcon size={24} /> : <Bell size={24} />}</span><p>{community ? `Para ${data.members.filter(m => m.id !== data.user.id).length} miembros activos.` : 'Solo la reciben quienes selecciones.'}</p></div>
-    {!community && <><h3>Quiénes reciben</h3><MemberChoices members={data.members.filter(m => m.id !== data.user.id)} selected={selected} onChange={setSelected} /></>}
+  return <Modal title={kind === 'panic' ? 'Confirmar pánico' : community ? 'Aviso al barrio' : household ? 'Avisar a mi casa' : 'Enviar alerta'} onClose={onClose}>
+    <div className={`emit-explanation ${kind}`}><span className={`event-icon ${kind}`}>{kind === 'panic' ? <SirenIcon size={24} /> : <Bell size={24} />}</span><p>{community ? `Para ${data.members.filter(m => m.id !== data.user.id).length} miembros activos.` : household ? ('Solo para tu casa: ' + (houseMembers.map(m => m.name).join(', ') || 'todavía no hay otros miembros aprobados.')) : 'Solo la reciben quienes selecciones.'}</p></div>
+    {!community && !household && <><h3>Quiénes reciben</h3><MemberChoices members={data.members.filter(m => m.id !== data.user.id)} selected={selected} onChange={setSelected} /></>}
     <label>Mensaje opcional<textarea rows={2} maxLength={1000} value={note} onChange={e => setNote(e.target.value)} placeholder="Contales brevemente qué pasa…" /></label>
     <label className="check-option"><input type="checkbox" checked={gps} onChange={e => { setGps(e.target.checked); if (!e.target.checked) setTrack(false); }} /><span><strong>Compartir ubicación</strong><small>Solo con los destinatarios.</small></span></label>
     <label className="check-option"><input type="checkbox" checked={track} disabled={!gps} onChange={e => setTrack(e.target.checked)} /><span><strong>Seguir ubicación · 1 hora</strong><small>Requiere app visible. Podés detenerlo.</small></span></label>
     <p className="notice compact">{data.config.pushReady ? 'Avisos a dispositivos habilitados. La lectura se confirma por separado.' : <>Prueba: sin notificaciones a teléfonos.</>}</p>
-    <button className={`button full ${kind === 'panic' ? 'panic' : 'primary'}`} disabled={busy || (!community && !selected.length)} onClick={() => onEmit(kind, community ? [] : selected, note, gps, track)}>{busy ? 'Registrando…' : kind === 'panic' ? (data.config.demo ? 'Confirmar pánico · prueba' : 'Confirmar pánico') : community ? 'Enviar a todo el barrio' : `Enviar a ${selected.length} contactos`}<ArrowRight size={18} /></button>
+    <button className={`button full ${kind === 'panic' ? 'panic' : 'primary'}`} disabled={busy || (!community && !(household ? houseMembers.length : selected.length))} onClick={() => onEmit(kind, community || household ? [] : selected, note, gps, track, audience)}>{busy ? 'Registrando…' : kind === 'panic' ? (data.config.demo ? 'Confirmar pánico · prueba' : 'Confirmar pánico') : community ? 'Enviar a todo el barrio' : household ? 'Enviar a mi casa' : `Enviar a ${selected.length} contactos`}<ArrowRight size={18} /></button>
   </Modal>;
 }
 const actionLabels: Record<string, string> = { audio_added: 'Envió un audio', created: 'Registró el incidente', acknowledged: 'Confirmó lectura', claimed: 'Se ofreció a ayudar', released: 'Liberó el caso', resolved: 'Resolvió el incidente', cancelled: 'Canceló el incidente', position_shared: 'Compartió su ubicación', tracking_started: 'Inició el seguimiento', tracking_stopped: 'Detuvo el seguimiento' };

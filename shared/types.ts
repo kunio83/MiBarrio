@@ -7,7 +7,7 @@ export interface Tracking { id: string; expiresAt: string; stoppedAt: string | n
 export interface House { code: string; label: string; lat: number | null; lng: number | null }
 export interface IncidentAudio { id: string; createdAt: string; durationMs: number; bytes: number; mime: 'audio/mpeg' }
 export interface Incident {
-  id: string; kind: IncidentKind; audience: 'community' | 'private'; status: IncidentStatus; creator: Member;
+  id: string; kind: IncidentKind; audience: 'community' | 'private' | 'house'; status: IncidentStatus; creator: Member;
   createdAt: string; updatedAt: string; note: string; claimedBy: Member | null;
   recipients: Member[]; acknowledgedBy: string[]; position: Position | null;
   positionReceivedAt: string | null; tracking: Tracking | null;

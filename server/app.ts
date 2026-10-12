@@ -7,6 +7,7 @@ import { registerVisits } from './visits.js';
 import { registerNotifications, type Notifications } from './notifications.js';
 import { registerEmailNotifications, type EmailNotifications } from './email-notifications.js';
 import { registerReleases } from './releases.js';
+import { registerEnrollment } from './enrollment.js';
 import { androidAssetLinks } from './android-app-links.js';
 import { registerAudio, type AudioConverter } from './audio.js';
 
@@ -74,6 +75,7 @@ export function createApp(store: Store, options: { demo?: boolean; name?: string
   const access = (req: Request) => { const u = user(req); const id = String(req.params.id); if (!store.canRead(id, u)) fail(404, 'Incidente no disponible.'); return { u, id, incident: store.incident(id) }; };
   const owner = (req: Request) => { const r = access(req); if (r.incident.creator.id !== r.u.id) fail(403, 'Solo quien emitió el incidente puede realizar esta acción.'); return r; };
   registerAudio(app, store, access, fail, options.audioConverter);
+  registerEnrollment(app, store, admin, fail, options.publicOrigin);
   const login = (res: express.Response, u: Member) => {
     res.cookie('mb_session', store.createSession(u.id), { httpOnly: true, sameSite: 'strict', secure: Boolean(options.secureCookie), maxAge: 7 * 86400000, path: '/' });
     res.json({ user: u });
@@ -97,7 +99,9 @@ export function createApp(store: Store, options: { demo?: boolean; name?: string
     const accountKey = tokenHash(email);
     const limit = store.get('SELECT * FROM login_limits WHERE account_hash=?', accountKey);
     if (limit && Number(limit.blocked_until) > Date.now()) fail(429, 'Demasiados intentos. Volvé a intentar en 15 minutos.');
-    const row = store.get('SELECT id,password_hash,active FROM members WHERE email=?', email);
+    const memberRow = store.get('SELECT id,password_hash,active FROM members WHERE email=?', email);
+    const pendingRow = memberRow ? null : store.get("SELECT id,password_hash,status FROM registration_requests WHERE email=? AND status IN ('pending','rejected')", email);
+    const row = memberRow ?? (pendingRow ? { ...pendingRow, active: 1 } : null);
     // Constant-cost password work also for unknown accounts.
     const valid = passwordMatches(pin, row ? String(row.password_hash) : `00000000000000000000000000000000:${'00'.repeat(64)}`);
     if (!row || !row.active || !valid) {
@@ -107,6 +111,7 @@ export function createApp(store: Store, options: { demo?: boolean; name?: string
     }
     store.run('DELETE FROM login_limits WHERE account_hash=?', accountKey);
     loginAttempts.delete(key);
+    if (pendingRow) { res.json({ pending: true, status: pendingRow.status }); return; }
     login(res, store.member(String(row.id))!);
   });
   app.post('/api/logout', (req, res) => {
@@ -133,8 +138,8 @@ export function createApp(store: Store, options: { demo?: boolean; name?: string
   });
   app.post('/api/incidents', (req, res) => {
     const u = user(req);
-    const body = z.object({ kind: z.enum(['panic', 'alert']), recipients: z.array(text(80)).max(1000).default([]), note: z.string().trim().max(1000).default(''), requestKey: z.string().uuid(), position: pos.optional() }).strict().parse(req.body);
-    const hash = tokenHash(JSON.stringify({ kind: body.kind, recipients: [...new Set(body.recipients)].sort(), note: body.note }));
+    const body = z.object({ kind: z.enum(['panic', 'alert']), audience: z.enum(['private', 'house']).default('private'), recipients: z.array(text(80)).max(1000).default([]), note: z.string().trim().max(1000).default(''), requestKey: z.string().uuid(), position: pos.optional() }).strict().parse(req.body);
+    const hash = tokenHash(JSON.stringify({ kind: body.kind, audience: body.audience, recipients: [...new Set(body.recipients)].sort(), note: body.note }));
     const existing = store.get('SELECT id,request_hash FROM incidents WHERE creator_id=? AND request_key=?', u.id, body.requestKey);
     if (existing) {
       if (existing.request_hash !== hash) fail(409, 'Este identificador ya corresponde a otra solicitud.');
@@ -142,13 +147,15 @@ export function createApp(store: Store, options: { demo?: boolean; name?: string
     }
     if (body.position) validatePosition(body.position);
     const community = body.kind === 'panic' || u.role === 'porter';
-    const recipients = community ? store.members().filter(m => m.id !== u.id).map(m => m.id) : [...new Set(body.recipients)];
-    if (!community && !recipients.length) fail(422, 'Elegí al menos un vecino o Portería.');
+    const household = !community && body.audience === 'house';
+    if (household && !store.get('SELECT code FROM houses WHERE code=?', u.house)) fail(422, 'Tu cuenta necesita una casa válida. Consultá a administración.');
+    const recipients = household ? store.members().filter(m => m.id !== u.id && m.role !== 'porter' && m.house === u.house).map(m => m.id) : community ? store.members().filter(m => m.id !== u.id).map(m => m.id) : [...new Set(body.recipients)];
+    if (!community && !recipients.length) fail(422, household ? 'Todavía no hay otros miembros aprobados en tu casa.' : 'Elegí al menos un vecino o Portería.');
     for (const id of recipients) if (id === u.id || !store.member(id)?.active) fail(422, 'La lista incluye un contacto no disponible.');
     const id = randomUUID(); const time = now();
     store.transaction(() => {
       store.run('INSERT INTO incidents (id,creator_id,kind,note,created_at,updated_at,request_key,request_hash,position_json,position_received_at) VALUES (?,?,?,?,?,?,?,?,?,?)', id, u.id, body.kind, body.note, time, time, body.requestKey, hash, body.position ? JSON.stringify(body.position) : null, body.position ? time : null);
-      store.run('UPDATE incidents SET audience=? WHERE id=?', community ? 'community' : 'private', id);
+      store.run('UPDATE incidents SET audience=?,household=?,creator_house=? WHERE id=?', community ? 'community' : 'private', Number(household), u.house, id);
       for (const recipient of recipients) store.run('INSERT INTO participants (incident_id,member_id) VALUES (?,?)', id, recipient);
       store.event(id, u.id, 'created'); store.queue(id, 'created');
     }); res.status(201).json(store.incident(id));
@@ -272,19 +279,21 @@ export function createApp(store: Store, options: { demo?: boolean; name?: string
     }); login(res, store.member(id)!);
   });
   app.patch('/api/admin/members/:id', (req, res) => {
-    const u = admin(req); const id = String(req.params.id); const { active } = z.object({ active: z.boolean() }).strict().parse(req.body);
-    if (id === u.id) fail(422, 'No podés desactivar tu propia cuenta.');
+    const u = admin(req); const id = String(req.params.id); const { active, house } = z.object({ active: z.boolean().optional(), house: text(40).optional() }).strict().refine(b => b.active !== undefined || b.house !== undefined).parse(req.body);
+    if (house !== undefined && !store.get('SELECT code FROM houses WHERE code=?', house)) fail(422, 'Elegí una casa del padrón.');
+    if (id === u.id && active === false) fail(422, 'No podés desactivar tu propia cuenta.');
     if (!store.member(id)) fail(404, 'Cuenta no disponible.');
     store.transaction(() => {
-      store.run('UPDATE members SET active=? WHERE id=?', Number(active), id);
-      if (!active) {
+      if (house !== undefined) { if (store.member(id)?.role === 'porter') fail(422, 'Portería no pertenece a una casa.'); store.run('UPDATE members SET house=? WHERE id=?', house, id); store.audit(u.id, 'member_house_changed', id); }
+      if (active !== undefined) store.run('UPDATE members SET active=? WHERE id=?', Number(active), id);
+      if (active === false) {
         store.run('DELETE FROM sessions WHERE member_id=?', id);
         store.run('DELETE FROM contacts WHERE member_id=? OR contact_id=?', id, id);
         store.run('UPDATE sirens SET community_opt_in=0 WHERE owner_id=?', id);
         store.run('UPDATE tracking SET stopped_at=COALESCE(stopped_at,?) WHERE incident_id IN (SELECT id FROM incidents WHERE creator_id=?)', now(), id);
         store.run("UPDATE incidents SET status='open',claimed_by=NULL,updated_at=? WHERE status='claimed' AND claimed_by=?", now(), id);
       }
-      store.audit(u.id, active ? 'member_enabled' : 'member_disabled', id);
+      if (active !== undefined) store.audit(u.id, active ? 'member_enabled' : 'member_disabled', id);
     }); res.json({ ok: true });
   });
   app.put('/api/admin/neighborhood', (req, res) => {

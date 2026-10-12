@@ -201,3 +201,5 @@ La [comparación de pulsadores](entregables/pulsadores.html) incluye opciones ce
 8. Elegir PostgreSQL/SQLite para el primer entorno compartido y validar Docker cuando el daemon esté disponible.
 
 El [plan completo](entregables/plan-mibarrio.html) documenta alcance, límites web, etapas y presupuesto. Esta primera iteración cubre la base local, no todo el plan de producción.
+
+Inscripción por enlace compartible desde Administración, aprobación de altas y varias cuentas por casa implementadas. Inicio incluye Mi casa para avisos exclusivos del hogar, con ubicación y audio opcionales.

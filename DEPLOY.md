@@ -186,3 +186,13 @@ Validar todavía el permiso y la grabación/reproducción en teléfonos Android 
 Sirenas físicas y pulsadores siguen sin integrar. El correo es complementario y tiene cupo local de 300 intentos en 24 horas; puede caer en spam. No hay SMS ni WhatsApp automático. No molestar, permisos, ahorro de batería, detención forzada y falta de conexión afectan avisos. La app no reemplaza los canales de emergencia ni un protocolo de respuesta vecinal.
 
 Propuesta de salida: invitar a 3–5 vecinos y portería, completar el protocolo de prueba de la sección 5, revisar el diagnóstico y después habilitar por tandas las 33 casas. Las comprobaciones pendientes son condiciones de lanzamiento, no pruebas ya realizadas.
+
+### Inscripción por enlace y varios usuarios por casa
+
+Cuenta → Administración → Abrir inscripción genera un enlace HTTPS compartible manualmente. Vence a los 30 días; Cerrar inscripción impide nuevas altas y Renovar enlace invalida el anterior. Las solicitudes existentes se conservan. El enlace está en el fragmento de la URL, aceptado también por App Links en Android; no se envía en logs de la petición HTTP. La base conserva la configuración del enlace, incluida en los backups.
+
+La persona elige casa, nombre, correo repetido y PIN. La solicitud guarda el PIN con scrypt y no crea sesiones ni habilita acceso hasta aprobarse. Administración revisa las solicitudes, puede corregir la casa y aprobar o rechazar; solo se crea el rol vecino. Repetir un envío con el mismo requestKey no duplica el alta. El correo sigue siendo único por persona; la casa permite cualquier cantidad de miembros. Las invitaciones individuales para vecinos/portería siguen disponibles.
+
+Mi casa usa kind alert y audience house; el servidor obtiene los miembros activos de la misma casa, excluye al emisor y portería e ignora destinatarios enviados por el cliente. Se guarda la lista al emitir: futuras altas/cambios de casa no conceden acceso a avisos previos. GPS, audio, lectura y notificaciones mantienen la misma autorización por destinatario. Portería sigue enviando a toda la comunidad. Administración puede corregir la casa de cuentas existentes; el cambio afecta solo a avisos futuros.
+
+Pruebas: pnpm check y node --import tsx scripts/enrollment-check.mts. Este último usa cuentas/base aisladas y Chrome, verifica inscripción, bloqueo previo a aprobación, ingreso posterior, alerta Mi casa, privacidad, accesibilidad y anchos móviles. No envía mensajes reales.
