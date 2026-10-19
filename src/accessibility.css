@@ -122,3 +122,9 @@ input[type=checkbox] { width: 24px; height: 24px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; }
 }
+
+.emergency-call { margin: 1rem 0; }
+.emergency-call > a { min-height: 56px; text-decoration: none; font-weight: 700; }
+.emergency-call p { margin-top: .5rem; }
+
+.emit-explanation.panic p { color: #734a43; }

@@ -206,3 +206,11 @@ Cualquier miembro puede reportar un problema con punto en mapa, categoría, deta
 Las fotos JPEG/PNG se reducen en el navegador y el servidor las vuelve a codificar a JPEG con FFmpeg, sin metadatos, tamaño máximo, concurrencia y timeout. El original no se conserva; la imagen procesada va a SQLite y se entrega autenticada, sin URL pública ni caché offline. El backup incluye novedades, fotos, destinatarios y lecturas. La conservación acompaña al historial: definir su plazo con el barrio. Si falla la conversión, se puede quitar la foto y enviar el reporte sin ella. El mapa usa el proveedor OpenStreetMap ya configurado, sin API de Google Maps.
 
 Verificación: pnpm check, pnpm accessibility:check y node --import tsx scripts/news-check.mts con FFMPEG_PATH y Chrome. El último recorre portería, lectura, anuncios, foto/mapa y resolución, comprueba WCAG automáticamente y genera capturas ficticias; no manda avisos reales. Las pruebas de dispositivos físicos siguen pendientes.
+
+### Llamada al 911
+
+Confirmación y detalle de pánico incluyen un enlace tel:911. En la APK lo abre AppLauncher con ACTION_VIEW, sin permiso CALL_PHONE ni llamada automática. El usuario completa la llamada en el teléfono. No crea incidentes, no avisa al barrio ni registra que la policía fue contactada. En equipos sin telefonía puede no haber un marcador disponible; el número sigue visible para marcarlo desde otro teléfono. El enlace permanece disponible aunque no pueda contactarse a la API. La prueba scripts/emergency-call-check.mts intercepta el enlace: nunca realiza llamadas reales.
+
+### Estado de actualizaciones automáticas
+
+La APK actual lleva la interfaz en dist (capacitor.config.ts webDir), por lo que los cambios de interfaz requieren reinstalar una APK firmada. La API y la versión web se actualizan mediante deploy. No se agregó aún OTA. La alternativa recomendada es un actualizador de bundles web autoalojado, con firma/integridad, compatibilidad con la versión nativa, aplicación en un momento seguro y reversión si falla. Exige instalar una APK de transición; cambios posteriores en permisos, plugins o componentes nativos seguirán necesitando actualizar el paquete Android. Referencia: https://capgo.app/docs/plugins/updater/self-hosted/getting-started/

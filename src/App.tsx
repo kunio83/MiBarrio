@@ -1,6 +1,7 @@
 import { Enrollment, EnrollmentAdmin, MemberHouse } from './Enrollment';
 import './enrollment.css';
 import { NeighborhoodNews } from './NeighborhoodNews';
+import { EmergencyCall } from './EmergencyCall';
 import { AndroidUpdates } from './AndroidUpdates';
 import { IncidentAudio } from './IncidentAudio';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
@@ -277,6 +278,7 @@ function EmitDialog({ audience = 'private', kind, data, busy, onClose, onEmit }:
   const houseMembers = data.members.filter(m => m.id !== data.user.id && m.role !== 'porter' && m.house === data.user.house);
   const [note, setNote] = useState(''); const [gps, setGps] = useState(data.user.role !== 'porter'); const [track, setTrack] = useState(false);
   return <Modal title={kind === 'panic' ? 'Confirmar pánico' : community ? 'Aviso al barrio' : household ? 'Avisar a mi casa' : 'Enviar alerta'} onClose={onClose}>
+    {kind === 'panic' && <EmergencyCall />}
     <div className={`emit-explanation ${kind}`}><span className={`event-icon ${kind}`}>{kind === 'panic' ? <SirenIcon size={24} /> : <Bell size={24} />}</span><p>{community ? `Para ${data.members.filter(m => m.id !== data.user.id).length} miembros activos.` : household ? ('Solo para tu casa: ' + (houseMembers.map(m => m.name).join(', ') || 'todavía no hay otros miembros aprobados.')) : 'Solo la reciben quienes selecciones.'}</p></div>
     {!community && !household && <><h3>Quiénes reciben</h3><MemberChoices members={data.members.filter(m => m.id !== data.user.id)} selected={selected} onChange={setSelected} /></>}
     <label>Mensaje opcional<textarea rows={2} maxLength={1000} value={note} onChange={e => setNote(e.target.value)} placeholder="Contales brevemente qué pasa…" /></label>
@@ -292,6 +294,7 @@ function IncidentDetail({ onUpdated, houses, center, house, incident: i, user, b
   const live = trackingLive(i);
   const age = i.position ? Math.max(0, Math.floor((clock - Date.parse(i.position.measuredAt)) / 1000)) : 0;
   return <><div className={`detail-status ${isActive(i) ? 'active' : ''}`}><span className="status-dot" />{statusLabel[i.status]}</div><div className="detail-author"><Avatar user={i.creator} /><div><strong>{i.creator.name}</strong><small>{roleLabel(i.creator)} · {dateLabel(i.createdAt)}</small></div></div>
+    {i.kind === 'panic' && <EmergencyCall />}
     <IncidentAudio incident={i} own={own} disabled={busy} onUpdated={onUpdated} />
     {i.note && <p className="incident-note">{i.note}</p>}<div className="delivery-info"><CheckCheck size={20} /><div><strong>{i.acknowledgedBy.length} confirmaciones de lectura</strong><p>{i.recipients.length} destinatarios registrados. Esto no confirma entrega a celulares.</p></div></div>
     {i.claimedBy && <div className="notice compact"><ShieldCheck size={18} /><p><strong>{i.claimedBy.name}</strong> se ofreció a ayudar. No es una confirmación de asistencia profesional.</p></div>}
