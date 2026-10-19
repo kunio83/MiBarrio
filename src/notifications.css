@@ -1,7 +1,0 @@
-.notification-settings > h1 { font-size: 1.5556rem; margin: 24px 0; }
-.notification-card { padding: 22px; margin: 18px 0; }
-.notification-card h2 { font-size: 1.0556rem; margin: 15px 0; }
-.notification-card p { font-size: 0.8889rem; color: #606e59; margin: 14px 0; }
-.notification-card .full { margin: 12px 0; }
-.notification-help { font-size: 0.8889rem; color: #63705b; margin: 18px 0; }
-.notification-device { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid #e3e8df; gap: 12px; font-size: 0.8889rem; padding: 12px 0; }
