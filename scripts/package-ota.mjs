@@ -1,0 +1,20 @@
+import {readFileSync,readdirSync,writeFileSync,mkdirSync} from 'node:fs';
+import {join,relative} from 'node:path';
+import {createHash,sign} from 'node:crypto';
+import {zipSync} from 'fflate';
+import {nativeFingerprint} from './native-fingerprint.mjs';
+const commit=process.env.GITHUB_SHA, key=process.env.OTA_SIGNING_KEY;
+if(!/^[a-f0-9]{40}$/.test(commit||'')||!key)throw Error('Falta commit o firma OTA');
+const entries={};
+function walk(dir){for(const e of readdirSync(dir,{withFileTypes:true})){const path=join(dir,e.name);if(e.isDirectory())walk(path);else entries[relative('dist',path).replaceAll('\\','/')]=new Uint8Array(readFileSync(path));}}
+walk('dist');
+if(!entries['index.html']||!Object.keys(entries).some(k=>k.startsWith('assets/')))throw Error('Bundle incompleto');
+const zip=zipSync(entries,{level:6}), directory='.artifacts/android-release';
+if(zip.length>30*1024*1024)throw Error('Bundle OTA demasiado grande');
+mkdirSync(directory,{recursive:true});
+const file='ota-'+commit+'.zip';
+writeFileSync(join(directory,file),zip);
+const payload=JSON.stringify({schema:1,version:'ota-'+commit,native:nativeFingerprint(),sequence:Number(process.env.GITHUB_RUN_NUMBER)*100+Number(process.env.GITHUB_RUN_ATTEMPT),url:file,sha256:createHash('sha256').update(zip).digest('hex'),size:zip.length});
+writeFileSync(join(directory,'ota.json'),JSON.stringify({payload,signature:sign('RSA-SHA256',Buffer.from(payload),key).toString('base64')}));
+writeFileSync(join(directory,'native.json'),JSON.stringify({native:nativeFingerprint()}));
+console.log('Bundle OTA firmado: '+zip.length+' bytes');

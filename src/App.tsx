@@ -3,6 +3,7 @@ import './enrollment.css';
 import { NeighborhoodNews } from './NeighborhoodNews';
 import { EmergencyCall } from './EmergencyCall';
 import { AndroidUpdates } from './AndroidUpdates';
+import { otaAppReady } from './ota';
 import { IncidentAudio } from './IncidentAudio';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ArrowDownLeft, ArrowRight, Bell, Check, CheckCheck, ChevronRight, Clock3, DoorOpen, House, LogOut, MapPin, Plus, Radio, ShieldCheck, Siren as SirenIcon, Users, UserRound, Wifi, WifiOff, X } from 'lucide-react';
@@ -99,6 +100,7 @@ function Neighborhood() {
 type Tab = 'home' | 'activity' | 'visits' | 'neighbors' | 'account' | 'sirens' | 'admin' | 'setup' | 'notifications' | 'news';
 type Dialog = { kind: 'panic' | 'alert' | 'house' | 'contacts' | 'siren' | 'invite' | 'incident'; id?: string } | null;
 export function App() {
+  useEffect(() => { void otaAppReady().catch(() => {}); }, []);
   const readEnrollment = () => new URLSearchParams(location.hash.slice(1)).get('alta');
   const [enrollment, setEnrollment] = useState(readEnrollment);
   const readPass = () => new URLSearchParams(location.hash.slice(1)).get('visita');

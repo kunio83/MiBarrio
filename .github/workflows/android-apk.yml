@@ -41,6 +41,10 @@ jobs:
       - run: node --import tsx --input-type=module -e "import {nativeServer} from './src/native-server.ts';nativeServer(process.env.VITE_NATIVE_API_URL)"
       - run: pnpm check
       - run: pnpm android:sync
+      - name: Empaquetar actualización web firmada
+        env:
+          OTA_SIGNING_KEY: ${{ secrets.OTA_SIGNING_KEY }}
+        run: node scripts/package-ota.mjs
       - run: chmod +x android/gradlew
       - name: Generar APK firmada
         working-directory: android
@@ -57,5 +61,5 @@ jobs:
           name: MiBarrio-APK-firmada
           path: .artifacts/android-release/
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 3
           include-hidden-files: true

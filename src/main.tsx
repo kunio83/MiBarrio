@@ -16,6 +16,7 @@ import './accessibility.css';
 import { nativePushListeners, setupWebWorker } from './notifications';
 import { pagesMode } from './site-links';
 import { listenAppLinks } from './app-links';
+import { prepareOtaStart } from './ota';
 
 const App = React.lazy(() => import('./App').then(module => ({ default: module.App })));
 function Entry() {
@@ -32,4 +33,8 @@ function Entry() {
   const privateRoute = !pagesMode && (Capacitor.isNativePlatform() || /^\/app\/?$/.test(url.pathname) || url.searchParams.has('invitation') || new URLSearchParams(url.hash.slice(1)).has('visita'));
   return privateRoute ? <React.Suspense fallback={<div className="loading"><p>Abriendo MiBarrio…</p></div>}><App /></React.Suspense> : <PublicSite />;
 }
-ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><Entry /></React.StrictMode>);
+async function start() {
+  try { await prepareOtaStart(); } catch { /* Keep bundled / current app usable if update staging fails. */ }
+  ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><Entry /></React.StrictMode>);
+}
+void start();

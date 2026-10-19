@@ -1,5 +1,5 @@
 export const androidAppId = 'app.mibarrio.mobile';
-export type AndroidRelease = { available: true; appId: string; versionCode: number; versionName: string; sha256: string; size: number; publishedAt: string; url: string; pushConfigured: boolean };
+export type AndroidRelease = { available: true; appId: string; versionCode: number; versionName: string; sha256: string; size: number; publishedAt: string; url: string; pushConfigured: boolean; nativeFingerprint?: string };
 export function parseAndroidRelease(value: unknown, manifestUrl: string): AndroidRelease {
   const r = value as AndroidRelease;
   const manifest = new URL(manifestUrl);
