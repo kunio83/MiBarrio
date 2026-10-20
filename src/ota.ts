@@ -18,4 +18,12 @@ export async function otaAppReady(){
  await runtime.ready();
  void checkOta().catch(()=>{});
 }
-export async function checkOta(){if(otaEnabled())await runtime.check();}
+export type OtaStatus = 'ready' | 'current';
+export async function checkOta():Promise<OtaStatus>{
+ if(otaEnabled())await runtime.check();
+ try {
+  const pending=JSON.parse(localStorage.getItem('mibarrio-ota-pending')||'null');
+  if(pending?.native===__NATIVE_FINGERPRINT__&&pending.version!==__WEB_VERSION__)return 'ready';
+ } catch { /* A damaged saved status must not prevent opening the app. */ }
+ return 'current';
+}

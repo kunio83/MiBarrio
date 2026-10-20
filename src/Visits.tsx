@@ -14,7 +14,7 @@ const localDate = (value: number) => { const date = new Date(value); return new 
 function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null), titleId = useId();
   useEffect(() => { const previous = document.activeElement as HTMLElement | null; dialog.current?.showModal(); const el = dialog.current; return () => { el?.close(); previous?.focus(); }; }, []);
-  return <dialog className="modal visit-sheet" ref={dialog} aria-labelledby={titleId} onCancel={e => { e.preventDefault(); onClose(); }} onClick={e => { if (e.target === dialog.current) onClose(); }}><div className="modal-inner"><div className="modal-heading"><h2 id={titleId}>{title}</h2><button className="icon-button" onClick={onClose} aria-label="Cerrar"><X size={22} /></button></div>{children}</div></dialog>;
+  return <dialog className="modal visit-sheet" ref={dialog} aria-labelledby={titleId} onCancel={e => { e.preventDefault(); onClose(); }}><div className="modal-inner"><div className="modal-heading"><h2 id={titleId}>{title}</h2><button className="icon-button" onClick={onClose} aria-label="Cerrar"><X size={22} /></button></div>{children}</div></dialog>;
 }
 
 function QrImage({ token }: { token: string }) {

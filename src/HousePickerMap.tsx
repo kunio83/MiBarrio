@@ -47,7 +47,7 @@ export function HousePickerMap(props: Props) {
     if (props.point) marker(props.point, props.selected, true);
   }, [props.houses, props.point?.lat, props.point?.lng, props.selected, props.picking, props.sequence, props.pendingCodes]);
   return <div className="picker-map-wrapper"><div className={`picker-map ${props.picking ? 'picking' : ''}`} ref={host} aria-label={props.caption || "Mapa para ubicar las casas"} />
-    {failed && <p className="warning-text">El fondo del mapa no pudo cargar. Podés ingresar coordenadas manualmente.</p>}
+    {failed && <p className="warning-text">No se pudo cargar el fondo del mapa. Revisá tu conexión para ubicar el punto con precisión.</p>}
     <small>{props.caption || (props.sequence ? 'Cada toque ubica la siguiente casa. Los pines naranjas están pendientes de guardar.' : props.picking ? 'Tocá el mapa o mové el pin naranja. Después guardá la casa.' : 'Elegí una casa y activá «Marcar ubicación».')}</small>
     <a className="text-button" href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noreferrer">Reportar un problema del mapa</a>
     <a className="text-button map-reference" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${props.center.lat},${props.center.lng}`)}`} target="_blank" rel="noreferrer">Ver esta zona en Google Maps</a>

@@ -9,6 +9,7 @@ export function Enrollment({ token, onDone }: { token: string; onDone: () => voi
   const [info, setInfo] = useState<{ name: string; houses: Pick<House, 'code' | 'label'>[] } | null>(null);
   const [name, setName] = useState(''), [house, setHouse] = useState(''), [email, setEmail] = useState(''), [confirmation, setConfirmation] = useState(''), [pin, setPin] = useState('');
   const [error, setError] = useState(''), [busy, setBusy] = useState(false), [submitted, setSubmitted] = useState(false), [requestKey] = useState(() => crypto.randomUUID());
+  const [showPin, setShowPin] = useState(false);
   useEffect(() => { void api<typeof info>('/enrollment/' + encodeURIComponent(token)).then(setInfo).catch(e => setError(e.message)); }, [token]);
   async function submit(e: FormEvent) {
     e.preventDefault(); if (email.trim().toLowerCase() !== confirmation.trim().toLowerCase()) { setError('Los correos no coinciden.'); return; }
@@ -25,9 +26,10 @@ export function Enrollment({ token, onDone }: { token: string; onDone: () => voi
     {submitted ? <><p className="notice"><Check size={22} />Administración debe aprobar tu casa antes de habilitar el acceso.</p><button className="button primary full" disabled={busy} onClick={() => void check()}>{busy ? 'Consultando…' : 'Comprobar aprobación'}</button></> : !info ? <p role="status">{error || 'Comprobando enlace…'}</p> : <><p className="muted">{info.name} · Cada persona usa su propio correo y PIN.</p><form onSubmit={submit}>
       <label>Tu casa<select required value={house} onChange={e => setHouse(e.target.value)}><option value="">Elegí tu casa</option>{info.houses.map(h => <option key={h.code} value={h.code}>{h.label === 'Casa '+h.code ? h.label : 'Casa '+h.code+' · '+h.label}</option>)}</select></label>
       <label>Nombre y apellido<input required autoComplete="name" minLength={2} maxLength={100} value={name} onChange={e => setName(e.target.value)} /></label>
-      <label>Correo electrónico<input required type="email" autoComplete="email" maxLength={254} value={email} onChange={e => setEmail(e.target.value)} /></label>
+      <label>Correo electrónico<input required type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={254} value={email} onChange={e => setEmail(e.target.value)} /></label>
       <label>Reingresá tu correo<input required type="email" autoComplete="off" name="emailConfirmation" autoCapitalize="none" spellCheck={false} maxLength={254} value={confirmation} onChange={e => setConfirmation(e.target.value)} /></label>
-      <label>Elegí un PIN de 4 números<input required type="password" autoComplete="new-password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0,4))} /></label>
+      <label>Elegí un PIN de 4 números<input required type={showPin ? 'text' : 'password'} autoComplete="new-password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0,4))} /></label>
+      <button type="button" className="text-button pin-visibility" aria-pressed={showPin} onClick={() => setShowPin(!showPin)}>{showPin ? 'Ocultar PIN' : 'Mostrar PIN'}</button>
       <p className="muted">Podés elegir una casa que ya tenga otros usuarios. El acceso requiere aprobación.</p><button className="button primary full" disabled={busy}>{busy ? 'Creando…' : 'Crear mi cuenta'}<ArrowRight size={18} /></button>
     </form></>}
     {error && info && <p className="error-text" role="alert">{error}</p>}<button className="text-button" onClick={onDone}>Ya tengo cuenta · Ingresar</button>

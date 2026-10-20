@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { AppLauncher } from '@capacitor/app-launcher';
@@ -8,29 +8,36 @@ import { newerAndroidRelease, type AndroidRelease } from '../shared/android-rele
 
 export function AndroidUpdates({ account }: { account: boolean }) {
   const [release, setRelease] = useState<AndroidRelease | null>(null), [version, setVersion] = useState(''), [message, setMessage] = useState(''), [busy, setBusy] = useState(false);
+  const [ready, setReady] = useState(false), checking = useRef(false), mounted = useRef(false);
   const native = Capacitor.getPlatform() === 'android';
   async function check(manual = false) {
+    if (checking.current) return;
+    checking.current = true;
     setBusy(true);
     try {
       const [info, latest] = await Promise.all([App.getInfo(), fetchAndroidRelease()]);
       const needsApk = newerAndroidRelease(info.build, latest) && (!otaEnabled() || latest.nativeFingerprint !== currentNativeFingerprint());
+      if (!mounted.current) return;
       setVersion(info.version); setRelease(needsApk ? latest : null);
-      if (otaEnabled()) await checkOta();
-      if (manual) setMessage(needsApk ? 'Hay una actualización de Android disponible.' : otaEnabled() ? 'Las mejoras se descargan solas y se aplican al volver a abrir la app.' : 'Tenés la última versión.');
-    } catch { if (manual) setMessage('No se pudo comprobar. Revisá tu conexión y volvé a intentar.'); }
-    finally { setBusy(false); }
+      const status = otaEnabled() ? await checkOta() : 'current';
+      if (!mounted.current) return;
+      setReady(status === 'ready');
+      if (manual) setMessage(needsApk ? 'Hay una actualización de Android disponible.' : status === 'ready' ? 'Mejoras descargadas. Cerrá MiBarrio desde las apps recientes y volvé a abrirla.' : 'Tu interfaz está actualizada.');
+    } catch { if (manual && mounted.current) setMessage('No se pudo comprobar. Revisá tu conexión y volvé a intentar.'); }
+    finally { checking.current = false; if (mounted.current) setBusy(false); }
   }
   useEffect(() => {
     if (!native) return;
+    mounted.current = true;
     void check();
     const listener = App.addListener('appStateChange', state => { if (state.isActive) void check(); });
     const timer = setInterval(() => { if (document.visibilityState === 'visible') void check(); }, 3600000);
-    return () => { clearInterval(timer); void listener.then(handle => handle.remove()); };
+    return () => { mounted.current = false; clearInterval(timer); void listener.then(handle => handle.remove()); };
   }, [native]);
   if (!native || (!release && !account)) return null;
   async function download() {
     try { const result = await AppLauncher.openUrl({ url: release!.url }); if (!result.completed) throw new Error(); }
     catch { setMessage('No se pudo abrir la descarga. Entrá a la web de MiBarrio para descargar la APK.'); }
   }
-  return <aside className="notice compact" aria-label="Actualizaciones"><div>{release ? <><strong>Nueva versión {release.versionName}</strong><p>Descargala y confirmá la actualización en Android. Conservás tu cuenta.</p><button className="button primary" onClick={() => void download()}>Actualizar MiBarrio</button></> : <><strong>MiBarrio {version}</strong>{otaEnabled() && <p>Actualizaciones automáticas activas. Las mejoras se aplican al volver a abrir la app.</p>}</>}{account && <button className="button subtle" disabled={busy} onClick={() => void check(true)}>{busy ? 'Buscando…' : 'Buscar actualización'}</button>}{message && <p role="status">{message}</p>}</div></aside>;
+  return <aside className="notice compact updates-card" aria-label="Actualizaciones"><div><span className="interface-revision">Interfaz 22 · Lectura clara</span>{release ? <><strong>Nueva versión {release.versionName}</strong><p>Descargala y confirmá la actualización en Android. Conservás tu cuenta.</p><button className="button primary" onClick={() => void download()}>Actualizar MiBarrio</button></> : <><strong>MiBarrio {version}</strong>{otaEnabled() && <p>{ready ? 'Mejoras listas. Cerrá la app desde las apps recientes y volvé a abrirla para aplicarlas.' : 'Actualizaciones automáticas activas. No necesitás reinstalar para recibir mejoras de las pantallas.'}</p>}</>}{account && <button className="button subtle" disabled={busy} onClick={() => void check(true)}>{busy ? 'Buscando mejoras…' : 'Buscar actualización'}</button>}{message && <p role="status">{message}</p>}</div></aside>;
 }

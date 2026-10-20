@@ -128,3 +128,40 @@ input[type=checkbox] { width: 24px; height: 24px; }
 .emergency-call p { margin-top: .5rem; }
 
 .emit-explanation.panic p { color: #734a43; }
+
+/* Keep the same readable controls in the browser and the installed Android app. */
+.app-mobile .connection > span:not(.status-dot) { display: inline; }
+.app-mobile .connection { gap: 6px; }
+.connection:has(.offline) { color: #9b2828; font-weight: 700; }
+.app-mobile .topbar .brand { flex-shrink: 0; }
+.pin-visibility { display: flex; margin: -6px 0 14px; text-decoration: underline; }
+.login-box input[type=text][inputmode=numeric] { letter-spacing: .25em; }
+.modal { overscroll-behavior: contain; scroll-padding-block: 1rem; }
+.modal-heading { position: sticky; top: -1px; z-index: 2; background: #fff; padding-block: 8px; }
+.modal-heading > .icon-button { flex-shrink: 0; }
+.updates-card > div { min-width: 0; width: 100%; }
+.interface-revision { display: block; font-size: 1rem; font-weight: 700; color: #214d38; margin-bottom: .5rem; }
+.updates-card .button { width: 100%; }
+.offline-notice { border: 2px solid #9b2828; color: #7c2020; background: #fff2ef; }
+.back-to-account { margin-block: .5rem; text-decoration: underline; }
+.bottom-tabs > button.selected { background: #edf3e7; font-weight: 700; }
+.login-page:not(.enrollment-page) .login-story { min-height: 0; }
+.news-loading { padding: 1rem 0; color: #425943; }
+.news-tabs .button { flex: 1 1 7rem; }
+.news-card { scroll-margin-block-start: 6rem; }
+input, textarea, select { scroll-margin-block: 6rem; }
+@media (max-width: 380px) {
+  .app-mobile .topbar .brand { font-size: 1.1111rem; }
+  .app-mobile .connection { font-size: .8889rem; }
+}
+@media (max-width: 580px) {
+  .login-page:not(.enrollment-page) .login-story { padding: 20px 24px; }
+  .login-story > .eyebrow, .login-story > p, .login-story > .story-foot { display: none; }
+  .login-story h1 { font-size: 1.4444rem; margin-top: 12px; letter-spacing: -.5px; }
+  .login-story h1 br { display: none; }
+  .login-box > .eyebrow { display: none; }
+}
+@media (max-height: 700px) {
+  .panic-trigger { width: min(100%, 13rem); min-height: 13rem; }
+  .panic-home { gap: 18px; }
+}

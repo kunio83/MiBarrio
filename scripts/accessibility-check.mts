@@ -65,8 +65,18 @@ try {
   await page.goto(base); await audit('presentacion'); await reflow('presentacion');
   await page.goto(base + '/app'); await page.getByRole('heading', { name: 'Entrá a tu barrio' }).waitFor();
   await audit('acceso'); await reflow('acceso');
+  await page.getByLabel('PIN de acceso').fill('1234');
+  await page.getByRole('button', { name: 'Mostrar PIN', exact: true }).click();
+  assert.equal(await page.getByLabel('PIN de acceso').getAttribute('type'), 'text');
+  await page.getByRole('button', { name: 'Ocultar PIN', exact: true }).click();
+  assert.equal(await page.getByLabel('PIN de acceso').getAttribute('type'), 'password');
   await login('maria'); await audit('inicio'); await reflow('inicio');
+  assert.ok(await page.getByText('Conectado', { exact: true }).isVisible());
   await page.getByRole('button', { name: 'Alerta privada' }).click();
+  assert.ok(await page.getByRole('dialog').getAttribute('aria-labelledby'));
+  // An accidental tap outside the sheet must not discard an in-progress alert.
+  await page.mouse.click(2, 2);
+  assert.ok(await page.getByRole('dialog').isVisible());
   await audit('crear-alerta'); await reflow('crear-alerta');
   await page.getByRole('dialog').getByRole('button', { name: 'Cerrar', exact: true }).click();
   await tab('Cuenta'); await audit('cuenta'); await reflow('cuenta');
