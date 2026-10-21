@@ -33,13 +33,13 @@ writeFileSync(join(release, 'build-info.json'), JSON.stringify({ versionCode, ve
 // Programs in the current directory are always spelled with .\ because cmd may skip the cwd lookup.
 function sh(command, extra = {}, cwd = process.cwd()) {
   console.log('> ' + command);
-  const result = spawnSync(process.env.ComSpec || 'C:\Windows\System32\cmd.exe', ['/d', '/s', '/c', '"' + command + '"'], { cwd, env: { ...env, ...extra }, stdio: 'inherit', windowsVerbatimArguments: true });
+  const result = spawnSync(process.env.ComSpec || 'C:\\Windows\\System32\\cmd.exe', ['/d', '/s', '/c', '"' + command + '"'], { cwd, env: { ...env, ...extra }, stdio: 'inherit', windowsVerbatimArguments: true });
   if (result.status !== 0) throw Error(`Falló: ${command} (código ${result.status})`);
 }
 console.log(`Compilando ${versionName} / ${versionCode} desde ${commit}`);
 if (!flag('--skip-check')) sh('pnpm check');
 sh('pnpm android:sync');
-sh('.\gradlew.bat assembleRelease --no-daemon --console=plain', {}, resolve('android'));
+sh('.\\gradlew.bat assembleRelease --no-daemon --console=plain', {}, resolve('android'));
 const metadata = JSON.parse(readFileSync('android/app/build/outputs/apk/release/output-metadata.json', 'utf8'));
 if (!metadata.elements?.some(e => e.versionCode === versionCode && e.versionName === versionName)) throw Error('Gradle no generó la APK ' + versionName);
 sh('node scripts/package-android.mjs');
