@@ -249,3 +249,6 @@ label { color: var(--ink); }
 .profile-card .chip { align-self: flex-start; width: fit-content; }
 .modal .toggle-tile small, .modal .member-choice small, .modal .info-card div > span { color: inherit; }
 .modal .member-choice small { color: var(--ink-soft); }
+.visit-search { border: 2px solid #9aa89e; border-radius: 14px; box-shadow: none; }
+.visit-search:focus-within { border-color: var(--brand); box-shadow: 0 0 0 4px #1d5a3f26; }
+.visit-search input, .visit-search input:focus { border: 0; box-shadow: none; outline: none; }
