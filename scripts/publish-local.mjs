@@ -1,6 +1,6 @@
 // Local release while the GitHub Actions artifact quota blocks the automatic workflow.
 // Builds the signed APK + signed OTA bundle (same native fingerprint as CI), the Pages site,
-// and pushes everything to the gh-pages branch. Usage: node scripts/publish-local.mjs --run N [--no-push]
+// and pushes everything to the gh-pages branch. Usage: node scripts/publish-local.mjs --run N [--no-push] [--skip-check]
 import { readFileSync, writeFileSync, copyFileSync, existsSync, mkdirSync, rmSync, cpSync, readdirSync, lstatSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { join, resolve, relative } from 'node:path';
@@ -29,15 +29,19 @@ if (!google.client?.some(c => c.client_info?.android_client_info?.package_name =
 const release = '.artifacts/local-release', site = join(release, 'site');
 mkdirSync(release, { recursive: true });
 writeFileSync(join(release, 'build-info.json'), JSON.stringify({ versionCode, versionName, commit, run, attempt, origin }, null, 2));
+// cmd /s strips the outer quotes, so quoted program paths survive; verbatim keeps node from re-quoting.
+// Programs in the current directory are always spelled with .\ because cmd may skip the cwd lookup.
 function sh(command, extra = {}, cwd = process.cwd()) {
   console.log('> ' + command);
-  const result = spawnSync('cmd.exe', ['/d', '/s', '/c', command], { cwd, env: { ...env, ...extra }, stdio: 'inherit' });
+  const result = spawnSync(process.env.ComSpec || 'C:\Windows\System32\cmd.exe', ['/d', '/s', '/c', '"' + command + '"'], { cwd, env: { ...env, ...extra }, stdio: 'inherit', windowsVerbatimArguments: true });
   if (result.status !== 0) throw Error(`Falló: ${command} (código ${result.status})`);
 }
 console.log(`Compilando ${versionName} / ${versionCode} desde ${commit}`);
-sh('pnpm check');
+if (!flag('--skip-check')) sh('pnpm check');
 sh('pnpm android:sync');
-sh('gradlew.bat assembleRelease --no-daemon --console=plain', {}, resolve('android'));
+sh('.\gradlew.bat assembleRelease --no-daemon --console=plain', {}, resolve('android'));
+const metadata = JSON.parse(readFileSync('android/app/build/outputs/apk/release/output-metadata.json', 'utf8'));
+if (!metadata.elements?.some(e => e.versionCode === versionCode && e.versionName === versionName)) throw Error('Gradle no generó la APK ' + versionName);
 sh('node scripts/package-android.mjs');
 sh('node scripts/package-ota.mjs', { OTA_SIGNING_KEY: readFileSync('data/ota/private.pem', 'utf8') }); // the key only reaches this step
 const apkTool = join(sdk, 'build-tools/36.0.0/apksigner.bat');
