@@ -19,11 +19,11 @@ export async function otaAppReady(){
  void checkOta().catch(()=>{});
 }
 export type OtaStatus = 'ready' | 'current';
+// 'ready' means a compatible bundle is staged and only needs a restart.
+export function otaStatus():OtaStatus{return otaEnabled()&&runtime.pending()?'ready':'current';}
 export async function checkOta():Promise<OtaStatus>{
  if(otaEnabled())await runtime.check();
- try {
-  const pending=JSON.parse(localStorage.getItem('mibarrio-ota-pending')||'null');
-  if(pending?.native===__NATIVE_FINGERPRINT__&&pending.version!==__WEB_VERSION__)return 'ready';
- } catch { /* A damaged saved status must not prevent opening the app. */ }
- return 'current';
+ return otaStatus();
 }
+// User-triggered restart into the staged bundle. Resolves false when there was nothing to apply.
+export async function applyOta():Promise<boolean>{return otaEnabled()?runtime.applyPending():false;}

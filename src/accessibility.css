@@ -165,3 +165,5 @@ input, textarea, select { scroll-margin-block: 6rem; }
   .panic-trigger { width: min(100%, 13rem); min-height: 13rem; }
   .panic-home { gap: 18px; }
 }
+.apk-version { display: block; color: #425943; font-size: .9rem; margin: -.25rem 0 .75rem; }
+.updates-card .button + .button { margin-top: .5rem; }

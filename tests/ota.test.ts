@@ -63,3 +63,23 @@ test('OTA: offline update checks leave the installed app ready and usable',async
  await offline.prepareStart();await offline.ready();await assert.rejects(offline.check(),/offline/);
  assert.equal(f.sets(),0);assert.equal(f.downloads(),0);
 });
+
+test('OTA: Aplicar ahora activates the staged bundle once and reports when nothing is pending',async()=>{
+ const f=fixture();
+ assert.equal(await f.runtime().applyPending(),false);assert.equal(f.sets(),0);
+ await f.runtime().check();
+ assert.deepEqual(f.runtime().pending()?.version,release.version);
+ await assert.rejects(f.runtime().applyPending(),/context destroyed/);assert.equal(f.sets(),1);
+ assert.equal(f.runtime().pending(),null);
+ // A second tap while the restart is in flight must not re-run set().
+ assert.equal(await f.runtime().applyPending(),false);assert.equal(f.sets(),1);
+ // The new context sees the bundle active: nothing to stage, readiness clears the record.
+ f.setCurrent();const b=f.runtime();await b.prepareStart();await b.ready();
+ assert.equal(f.map.has('mibarrio-ota-pending'),false);assert.equal(f.map.get('mibarrio-ota-sequence'),'2201');
+});
+test('OTA: Aplicar ahora ignores bundles for another native shell or missing downloads',async()=>{
+ const f=fixture();await f.runtime().check();
+ const other=createOtaRuntime(f.updater,f.storage,'other-native','old',async()=>release);
+ assert.equal(await other.applyPending(),false);assert.equal(other.pending(),null);assert.equal(f.sets(),0);
+ f.missing();assert.equal(await f.runtime().applyPending(),false);assert.equal(f.sets(),0);assert.equal(f.map.has('mibarrio-ota-pending'),false);
+});

@@ -13,6 +13,16 @@ export function createOtaRuntime(updater:Updater,storage:Pick<Storage,'getItem'|
  const read=<T,>(key:string,fallback:T):T=>{try{return JSON.parse(storage.getItem(key)||'null')??fallback;}catch{return fallback;}};
  const save=(key:string,value:unknown)=>storage.setItem(key,JSON.stringify(value));
  let checking:Promise<void>|undefined;
+ // Marks the staged bundle as attempted and asks the native side to activate it. Native set()
+ // destroys this JS context, so on success the returned promise never resolves.
+ async function activate(pending:Pending){
+  const {bundles}=await updater.list();
+  if(!bundles.some(b=>b.id===pending.id&&b.status!=='error')){storage.removeItem(pendingKey);return false;}
+  save(pendingKey,{...pending,attempted:true});
+  await updater.set({id:pending.id});
+  await new Promise<void>(()=>{});
+  return true;
+ }
  return {
   // Called once on a fresh WebView, before rendering. Never on foreground/resume.
   async prepareStart(){
@@ -21,12 +31,20 @@ export function createOtaRuntime(updater:Updater,storage:Pick<Storage,'getItem'|
    if(bundle.id===pending.id)return;
    if(pending.attempted){save(failedKey,[...read<string[]>(failedKey,[]),pending.version].slice(-20));storage.removeItem(pendingKey);return;}
    if(pending.native!==native){storage.removeItem(pendingKey);return;}
-   const {bundles}=await updater.list();
-   if(!bundles.some(b=>b.id===pending.id&&b.status!=='error')){storage.removeItem(pendingKey);return;}
-   save(pendingKey,{...pending,attempted:true});
-   await updater.set({id:pending.id});
-   // Native set() destroys the JS context. Do not mount an obsolete UI.
-   await new Promise<void>(()=>{});
+   await activate(pending);
+  },
+  // Explicit user action ("Aplicar ahora"): restart into the staged bundle without waiting for a cold start.
+  async applyPending(){
+   const pending=read<Pending|null>(pendingKey,null);
+   if(!pending||pending.attempted||pending.native!==native)return false;
+   const {bundle}=await updater.current();
+   if(bundle.id===pending.id)return false;
+   return activate(pending);
+  },
+  // Staged bundle that will be applied on the next start, if any.
+  pending(){
+   const pending=read<Pending|null>(pendingKey,null);
+   return pending&&pending.native===native&&pending.version!==builtVersion&&!pending.attempted?pending:null;
   },
   async ready(){
    const {bundle}=await updater.notifyAppReady();
