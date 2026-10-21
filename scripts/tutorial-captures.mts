@@ -72,6 +72,7 @@ try {
     await tab('Inicio'); await page.getByRole('button', { name: 'Alerta privada' }).click();
     await page.getByRole('dialog').getByLabel('Mensaje opcional').fill('¿Podés acercarte? Ejemplo del tutorial.'); await page.getByRole('dialog').getByLabel('Compartir ubicación', { exact: false }).uncheck(); await shot('alerta');
     await page.getByRole('button', { name: /Enviar a \d+ contactos/ }).click(); await page.getByRole('heading', { name: 'Alerta privada', exact: true }).waitFor();
+    await page.getByRole('dialog').getByRole('button', { name: 'Cerrar', exact: true }).click(); await tab('Avisos'); await page.getByRole('heading', { name: 'Avisos', exact: true }).waitFor(); await shot('avisos');
     await login('martin'); await tab('Avisos'); await page.getByRole('button', { name: /Alerta privada.*María/ }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Confirmar lectura' }).waitFor(); await shot('respuesta');
     await page.getByRole('dialog').getByRole('button', { name: 'Confirmar lectura', exact: true }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Cerrar', exact: true }).click();

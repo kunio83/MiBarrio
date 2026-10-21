@@ -1,12 +1,13 @@
 import { androidDownloadUrl } from './android-release';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowRight, Bell, Check, ChevronLeft, DoorOpen, House, MapPin, Menu, MonitorSmartphone, Radio, ShieldCheck, Siren, Users, X, ZoomIn } from 'lucide-react';
+import { ArrowDown, ArrowRight, Bell, Check, ChevronLeft, DoorOpen, Eye, House, MapPin, Menu, MonitorSmartphone, Radio, ShieldCheck, Siren, Users, X, ZoomIn } from 'lucide-react';
 import { InstallSection } from './InstallSection';
 import { appUrl, pagesMode, sitePath, siteUrl } from './site-links';
 import { guides } from './tutorials';
 
 function Logo() { return <a className="site-logo" href={siteUrl('/')} aria-label="MiBarrio, presentación"><span><House size={23} /></span>MiBarrio<span className="logo-dot">.</span></a>; }
 const features = [
+  { icon: Eye, title: 'Fácil de leer', text: 'Letras grandes, botones grandes y poco texto. Los colores siempre dicen lo mismo: rojo pánico, ámbar alerta, violeta tu casa, azul información y verde resuelto.' },
   { icon: DoorOpen, title: 'Novedades de portería', text: 'Paquetes, alguien esperando y mensajes privados para una casa. Lectura confirmada y atención registrada por separado.' },
   { icon: Bell, title: 'Avisos comunes', text: 'Agua, electricidad, portón y reuniones en una sección propia. Notificaciones informativas, sin activar la sirena de emergencia.' },
   { icon: MapPin, title: 'Problemas del barrio', text: 'Reportes con ubicación y foto opcional. Mapa de pendientes y estados de reparación que actualizan portería o administración.' },
