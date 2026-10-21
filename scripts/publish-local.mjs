@@ -75,4 +75,16 @@ let pushed = false;
 for (let i = 0; i < 3 && !pushed; i++) { try { git(['push', 'origin', 'gh-pages']); pushed = true; } catch (error) { console.log('Reintentando push…'); if (i === 2) throw error; } }
 const branchCommit = git(['rev-parse', 'HEAD']).trim();
 writeFileSync(join(release, 'publication-commit.json'), JSON.stringify({ branchCommit, sourceCommit: commit, version: versionName }, null, 2));
-console.log(JSON.stringify({ branchCommit, version: versionName, site: pagesBase }));
+// Pages normally deploys from the workflow (blocked by the quota). Point it at the branch just long
+// enough to build this publication, then restore the workflow source so CI keeps working later.
+const api = (method, path, body) => JSON.parse(execFileSync('gh', ['api', '--method', method, `repos/${repo}/${path}`, ...(body ? ['--input', '-'] : [])], { input: body ? JSON.stringify(body) : undefined, encoding: 'utf8', timeout: 45000 }) || '{}');
+const before = api('GET', 'pages');
+api('PUT', 'pages', { build_type: 'legacy', source: { branch: 'gh-pages', path: '/' } });
+api('POST', 'pages/builds');
+let status = 'queued';
+for (let i = 0; i < 36 && !['built', 'errored'].includes(status); i++) { await new Promise(r => setTimeout(r, 5000)); status = api('GET', 'pages/builds/latest').status; console.log('Pages: ' + status); }
+api('PUT', 'pages', { build_type: before.build_type, source: before.source });
+if (status !== 'built') throw Error('Pages no terminó de publicar: ' + status);
+const live = await (await fetch(pagesBase + 'publication.json?t=' + Date.now(), { cache: 'no-store' })).json();
+if (live.commit !== commit) throw Error('Pages sirve otra publicación: ' + live.commit);
+console.log(JSON.stringify({ branchCommit, version: versionName, site: pagesBase, pages: status }));
