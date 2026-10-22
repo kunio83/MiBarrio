@@ -113,6 +113,9 @@ try {
     assert.deepEqual((await (await context.request.get(`${base}/api/bootstrap`)).json()).houses, draft.houses);
     await tab('Cuenta'); await page.getByRole('button', { name: 'Administración', exact: true }).click(); await page.getByRole('button', { name: 'Crear invitación' }).click();
     await page.getByLabel('Nombre', { exact: true }).fill('Lucía · ejemplo'); await page.getByLabel('Casa o referencia').selectOption('12'); await shot('invitar-vecino');
+    await page.getByRole('dialog').getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await page.getByRole('button', { name: 'Restablecer PIN', exact: true }).first().click(); await page.getByLabel(/PIN nuevo para/).fill('4321');
+    await page.getByLabel(/PIN nuevo para/).scrollIntoViewIfNeeded(); await shot('restablecer-pin');
     await guest.close();
     for (const guide of guides) for (const step of guide.steps) assert(existsSync(resolve(out, `${step.image}.png`)), `Falta captura ${step.image}`);
   }

@@ -68,7 +68,7 @@ export function createApp(store: Store, options: { demo?: boolean; name?: string
     const summarize = (table: 'push_events' | 'email_jobs') => store.all(`SELECT status,COUNT(*) AS count FROM ${table} WHERE created_at>? GROUP BY status`, since);
     res.json({
       demo, sessionDays: SESSION_DAYS,
-      members: { active: active.length, residents: active.filter(m => m.role === 'resident').length, porters: active.filter(m => m.role === 'porter').length, admins: active.filter(m => m.role === 'admin').length },
+      members: { active: active.length, residents: active.filter(m => m.role === 'resident').length, porters: active.filter(m => m.role === 'porter').length, managers: active.filter(m => m.role === 'manager').length, admins: active.filter(m => m.role === 'admin').length },
       houses: { total: store.houses().length, mapped: count('SELECT COUNT(*) n FROM houses WHERE lat IS NOT NULL AND lng IS NOT NULL'), expected: store.get('SELECT expected_houses FROM neighborhood WHERE id=1')?.expected_houses ?? null },
       push: { configured: options.notifications?.ready() ?? { web: false, android: false }, membersWithValidDevices: new Set(validDevices.map(d => d.member_id)).size, validDevices: validDevices.length, staleDevices: count('SELECT COUNT(*) n FROM push_devices') - validDevices.length, last24Hours: summarize('push_events') },
       email: { configured: store.emailEnabled, optedInMembers: count('SELECT COUNT(*) n FROM members m LEFT JOIN email_preferences p ON p.member_id=m.id WHERE m.active=1 AND COALESCE(p.enabled,1)=1'), reservedLast24Hours: count('SELECT COUNT(*) n FROM email_send_budget WHERE reserved_at>?', since), last24Hours: summarize('email_jobs') },
@@ -128,13 +128,14 @@ export function createApp(store: Store, options: { demo?: boolean; name?: string
   app.get('/api/bootstrap', (req, res) => {
     const u = user(req);
     const neighborhood = store.get('SELECT * FROM neighborhood WHERE id=1');
-    res.json({ user: u, members: store.members(), contacts: u.role === 'porter' ? [] : store.all('SELECT contact_id FROM contacts WHERE member_id=?', u.id).map(r => String(r.contact_id)),
-      incidents: store.incidents(u), sirens: store.sirens(u), houses: store.houses(), pendingVisits: Number(store.get("SELECT COUNT(*) AS n FROM visits v JOIN members m ON m.id=v.host_id WHERE v.status='pending' AND v.ends_at>? AND m.active=1 AND (?!='resident' OR v.host_id=?)", now(), u.role, u.id)?.n ?? 0),
+    res.json({ user: u, members: store.members(), contacts: ['porter', 'manager'].includes(u.role) ? [] : store.all('SELECT contact_id FROM contacts WHERE member_id=?', u.id).map(r => String(r.contact_id)),
+      incidents: store.incidents(u), sirens: store.sirens(u), houses: store.houses(), pendingVisits: Number(store.get("SELECT COUNT(*) AS n FROM visits v JOIN members m ON m.id=v.host_id WHERE v.status='pending' AND v.ends_at>? AND m.active=1 AND (? IN ('porter','admin') OR v.host_id=?)", now(), u.role, u.id)?.n ?? 0),
       config: { name: neighborhood ? String(neighborhood.name) : options.name ?? 'MiBarrio', location: neighborhood ? String(neighborhood.location) : 'Carlos Spegazzini, Ezeiza', mapCenter: { lat: neighborhood?.center_lat == null ? -34.927686 : Number(neighborhood.center_lat), lng: neighborhood?.center_lng == null ? -58.607191 : Number(neighborhood.center_lng) }, expectedHouses: neighborhood?.expected_houses == null ? null : Number(neighborhood.expected_houses), demo, pushReady: store.notificationsEnabled, hardwareReady: false, serviceMode: options.publicOrigin ? 'online' : 'local-pilot' } });
   });
   app.put('/api/contacts', (req, res) => {
     const u = user(req);
     if (u.role === 'porter') fail(403, 'Portería envía avisos a todo el barrio y no tiene círculo privado.');
+    if (u.role === 'manager') fail(403, 'La administración del barrio no tiene círculo privado.');
     const { ids } = z.object({ ids: z.array(text(80)).max(500) }).parse(req.body);
     const unique = [...new Set(ids)];
     for (const id of unique) if (id === u.id || !store.member(id)?.active) fail(422, 'Elegí contactos activos distintos a tu cuenta.');
@@ -146,6 +147,7 @@ export function createApp(store: Store, options: { demo?: boolean; name?: string
   app.post('/api/incidents', (req, res) => {
     const u = user(req);
     const body = z.object({ kind: z.enum(['panic', 'alert']), audience: z.enum(['private', 'house']).default('private'), recipients: z.array(text(80)).max(1000).default([]), note: z.string().trim().max(1000).default(''), requestKey: z.string().uuid(), position: pos.optional() }).strict().parse(req.body);
+    if (u.role === 'manager' && body.kind !== 'panic') fail(403, 'La administración del barrio puede activar un pánico. Para informar, publicá un aviso.');
     const hash = tokenHash(JSON.stringify({ kind: body.kind, audience: body.audience, recipients: [...new Set(body.recipients)].sort(), note: body.note }));
     const existing = store.get('SELECT id,request_hash FROM incidents WHERE creator_id=? AND request_key=?', u.id, body.requestKey);
     if (existing) {
@@ -180,7 +182,7 @@ export function createApp(store: Store, options: { demo?: boolean; name?: string
   app.post('/api/incidents/:id/claim', (req, res) => {
     const { u, id, incident } = access(req);
     if (incident.creator.id === u.id) fail(422, 'Pediste ayuda. Otro participante puede tomar el caso.');
-    if (u.role === 'porter') fail(403, 'Portería puede confirmar lectura y contactar; la ayuda la coordinan los vecinos.');
+    if (u.role === 'porter' || u.role === 'manager') fail(403, 'Podés confirmar lectura y contactar; la ayuda la coordinan los vecinos.');
     store.transaction(() => {
       const changed = store.run("UPDATE incidents SET claimed_by=?,status='claimed' WHERE id=? AND status='open' AND claimed_by IS NULL", u.id, id);
       if (!changed.changes) fail(409, 'Otro vecino tomó el caso o el incidente ya finalizó.');
@@ -258,7 +260,7 @@ export function createApp(store: Store, options: { demo?: boolean; name?: string
     store.audit(u.id, 'siren_removed', id); res.json(store.sirens(u));
   });
   app.post('/api/admin/invitations', (req, res) => {
-    const u = admin(req); const body = z.object({ name: text(100), house: text(40), role: z.enum(['resident', 'porter']).default('resident') }).strict().parse(req.body);
+    const u = admin(req); const body = z.object({ name: text(100), house: text(40), role: z.enum(['resident', 'porter', 'manager']).default('resident') }).strict().parse(req.body);
     if (body.role === 'resident' && store.houses().length && !store.get('SELECT code FROM houses WHERE code=?', body.house)) fail(422, 'Elegí una casa del padrón.');
     const token = randomBytes(32).toString('base64url'); const expiresAt = new Date(Date.now() + 7 * 86400000).toISOString();
     store.run('INSERT INTO invitations VALUES (?,?,?,?,?,?,?)', tokenHash(token), body.name, body.house, body.role, expiresAt, null, u.id);
@@ -285,13 +287,27 @@ export function createApp(store: Store, options: { demo?: boolean; name?: string
       store.audit(String(invite.created_by), 'member_registered', id);
     }); login(res, store.member(id)!);
   });
+  // A neighbor who forgot the PIN cannot recover it alone. Administration sets a new one and tells them.
+  // Sessions are kept on purpose: revoking them would silently stop panic notifications on their phones.
+  app.post('/api/admin/members/:id/pin', (req, res) => {
+    const u = admin(req); const id = String(req.params.id);
+    const { pin } = z.object({ pin: z.string().regex(/^\d{4}$/, 'El PIN tiene que tener 4 números.') }).strict().parse(req.body);
+    const row = store.get('SELECT email,active FROM members WHERE id=?', id);
+    if (!row || !row.active) fail(404, 'Cuenta no disponible.');
+    store.transaction(() => {
+      store.run('UPDATE members SET password_hash=? WHERE id=?', passwordHash(pin), id);
+      store.run('DELETE FROM login_limits WHERE account_hash=?', tokenHash(String(row!.email)));
+      store.audit(u.id, 'member_pin_reset', id);
+    });
+    res.json({ ok: true });
+  });
   app.patch('/api/admin/members/:id', (req, res) => {
     const u = admin(req); const id = String(req.params.id); const { active, house } = z.object({ active: z.boolean().optional(), house: text(40).optional() }).strict().refine(b => b.active !== undefined || b.house !== undefined).parse(req.body);
     if (house !== undefined && !store.get('SELECT code FROM houses WHERE code=?', house)) fail(422, 'Elegí una casa del padrón.');
     if (id === u.id && active === false) fail(422, 'No podés desactivar tu propia cuenta.');
     if (!store.member(id)) fail(404, 'Cuenta no disponible.');
     store.transaction(() => {
-      if (house !== undefined) { if (store.member(id)?.role === 'porter') fail(422, 'Portería no pertenece a una casa.'); store.run('UPDATE members SET house=? WHERE id=?', house, id); store.audit(u.id, 'member_house_changed', id); }
+      if (house !== undefined) { if (['porter', 'manager'].includes(store.member(id)?.role ?? '')) fail(422, 'Portería y la administración del barrio no pertenecen a una casa.'); store.run('UPDATE members SET house=? WHERE id=?', house, id); store.audit(u.id, 'member_house_changed', id); }
       if (active !== undefined) store.run('UPDATE members SET active=? WHERE id=?', Number(active), id);
       if (active === false) {
         store.run('DELETE FROM sessions WHERE member_id=?', id);

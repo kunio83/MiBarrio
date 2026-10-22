@@ -1,4 +1,6 @@
-export type Role = 'resident' | 'porter' | 'admin';
+// manager = the neighborhood's management company: receives panics and problem tickets, updates ticket
+// status and publishes community notices. No access to users, houses, visits or private alerts.
+export type Role = 'resident' | 'porter' | 'manager' | 'admin';
 export type IncidentKind = 'panic' | 'alert';
 export type IncidentStatus = 'open' | 'claimed' | 'resolved' | 'cancelled';
 export interface Member { id: string; name: string; house: string; role: Role; active: boolean }

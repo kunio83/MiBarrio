@@ -31,7 +31,7 @@ export class Store {
       PRAGMA busy_timeout = 5000;
       CREATE TABLE IF NOT EXISTS members (
         id TEXT PRIMARY KEY, name TEXT NOT NULL, house TEXT NOT NULL,
-        role TEXT NOT NULL CHECK(role IN ('resident','porter','admin')),
+        role TEXT NOT NULL CHECK(role IN ('resident','porter','manager','admin')),
         email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,
         active INTEGER NOT NULL DEFAULT 1
       );
@@ -153,6 +153,26 @@ export class Store {
       );
       CREATE TABLE IF NOT EXISTS email_send_budget (id TEXT PRIMARY KEY, reserved_at TEXT NOT NULL);
     `);
+    // Databases created before the manager role keep the old CHECK constraint. SQLite cannot alter a
+    // CHECK, so rebuild the table with identical columns and data (foreign keys off during the swap).
+    if (!String(this.get("SELECT sql FROM sqlite_master WHERE type='table' AND name='members'")?.sql ?? '').includes("'manager'")) {
+      this.db.exec('PRAGMA foreign_keys = OFF');
+      try {
+        this.db.exec(`BEGIN IMMEDIATE;
+          CREATE TABLE members_new (
+            id TEXT PRIMARY KEY, name TEXT NOT NULL, house TEXT NOT NULL,
+            role TEXT NOT NULL CHECK(role IN ('resident','porter','manager','admin')),
+            email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,
+            active INTEGER NOT NULL DEFAULT 1
+          );
+          INSERT INTO members_new (id,name,house,role,email,password_hash,active) SELECT id,name,house,role,email,password_hash,active FROM members;
+          DROP TABLE members;
+          ALTER TABLE members_new RENAME TO members;
+          COMMIT;`);
+      } catch (error) { this.db.exec('ROLLBACK'); throw error; }
+      finally { this.db.exec('PRAGMA foreign_keys = ON'); }
+      if (this.all('PRAGMA foreign_key_check').length) throw Error('La migración de roles dejó referencias inválidas.');
+    }
     if (!this.all('PRAGMA table_info(incidents)').some(r => r.name === 'audience')) {
       this.db.exec("ALTER TABLE incidents ADD COLUMN audience TEXT NOT NULL DEFAULT 'private' CHECK(audience IN ('private','community'))");
     }

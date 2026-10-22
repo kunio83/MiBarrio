@@ -10,7 +10,7 @@ export function registerVisits(app: Express, store: Store, user: (req: Request) 
   const access = (req: Request) => {
     const u = user(req), id = String(req.params.id);
     const row = store.get('SELECT * FROM visits WHERE id=?', id);
-    if (!row || (u.role === 'resident' && row.host_id !== u.id)) fail(404, 'Visita no disponible.');
+    if (!row || (!['porter', 'admin'].includes(u.role) && row.host_id !== u.id)) fail(404, 'Visita no disponible.');
     return { u, id, row: row! };
   };
   const tokenSchema = z.object({ code: z.string().max(512) }).strict();
@@ -31,7 +31,7 @@ export function registerVisits(app: Express, store: Store, user: (req: Request) 
     const u = user(req);
     const query = z.object({ filter: z.enum(['pending','inside','history']).default('pending'), q: z.string().trim().max(80).default(''), cursor: z.string().max(300).optional() }).parse(req.query);
     let sql = 'SELECT v.id,v.created_at FROM visits v JOIN members m ON m.id=v.host_id WHERE 1=1'; const args: (string | number)[] = [];
-    if (u.role === 'resident') { sql += ' AND v.host_id=?'; args.push(u.id); }
+    if (!['porter', 'admin'].includes(u.role)) { sql += ' AND v.host_id=?'; args.push(u.id); }
     if (query.filter === 'pending') { sql += " AND v.status='pending' AND v.ends_at>? AND m.active=1"; args.push(now()); }
     else if (query.filter === 'inside') sql += " AND v.status='entered'";
     else { sql += " AND (v.status IN ('cancelled','exited') OR (v.status='pending' AND (v.ends_at<=? OR m.active=0)))"; args.push(now()); }
