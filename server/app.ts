@@ -1,7 +1,7 @@
 import express, { type Request } from 'express';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { z, ZodError } from 'zod';
-import { Store, now, passwordHash, passwordMatches, tokenHash } from './store.js';
+import { Store, now, passwordHash, passwordMatches, tokenHash, SESSION_DAYS } from './store.js';
 import type { Member, Position } from '../shared/types.js';
 import { registerVisits } from './visits.js';
 import { registerNotifications, type Notifications } from './notifications.js';
@@ -44,6 +44,10 @@ export function createApp(store: Store, options: { demo?: boolean; name?: string
   app.use('/api/incidents/:id/audio', express.json({ limit: '1400kb' }));
   app.use('/api/neighborhood-notices', express.json({ limit: '900kb' }));
   app.use(express.json({ limit: '256kb' }));
+  const sessionCookie = { httpOnly: true, sameSite: 'strict' as const, secure: Boolean(options.secureCookie), maxAge: SESSION_DAYS * 86400000, path: '/' };
+  store.extendLiveSessions();
+  // Keep both the server session and the phone's cookie alive while the app is used.
+  app.use('/api', (req, res, next) => { const token = cookie(req); if (token && store.renewSession(token)) res.cookie('mb_session', token, sessionCookie); next(); });
   app.use('/api', (req, _res, next) => {
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
       if (req.get('X-MiBarrio') !== '1') return next(new HttpError(403, 'Solicitud no autorizada.'));
@@ -63,7 +67,7 @@ export function createApp(store: Store, options: { demo?: boolean; name?: string
     const since = new Date(Date.now() - 86400000).toISOString();
     const summarize = (table: 'push_events' | 'email_jobs') => store.all(`SELECT status,COUNT(*) AS count FROM ${table} WHERE created_at>? GROUP BY status`, since);
     res.json({
-      demo, sessionDays: 7,
+      demo, sessionDays: SESSION_DAYS,
       members: { active: active.length, residents: active.filter(m => m.role === 'resident').length, porters: active.filter(m => m.role === 'porter').length, admins: active.filter(m => m.role === 'admin').length },
       houses: { total: store.houses().length, mapped: count('SELECT COUNT(*) n FROM houses WHERE lat IS NOT NULL AND lng IS NOT NULL'), expected: store.get('SELECT expected_houses FROM neighborhood WHERE id=1')?.expected_houses ?? null },
       push: { configured: options.notifications?.ready() ?? { web: false, android: false }, membersWithValidDevices: new Set(validDevices.map(d => d.member_id)).size, validDevices: validDevices.length, staleDevices: count('SELECT COUNT(*) n FROM push_devices') - validDevices.length, last24Hours: summarize('push_events') },
@@ -80,7 +84,7 @@ export function createApp(store: Store, options: { demo?: boolean; name?: string
   registerEnrollment(app, store, admin, fail, options.publicOrigin);
   registerNotices(app, store, user, fail);
   const login = (res: express.Response, u: Member) => {
-    res.cookie('mb_session', store.createSession(u.id), { httpOnly: true, sameSite: 'strict', secure: Boolean(options.secureCookie), maxAge: 7 * 86400000, path: '/' });
+    res.cookie('mb_session', store.createSession(u.id), sessionCookie);
     res.json({ user: u });
   };
   app.get('/api/status', (_req, res) => res.json({ name: options.name ?? 'MiBarrio', demo, serviceMode: options.publicOrigin ? 'online' : 'local-pilot', pushReady: store.notificationsEnabled, hardwareReady: false, deployCommit: process.env.DEPLOY_COMMIT ?? null }));

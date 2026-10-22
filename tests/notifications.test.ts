@@ -95,3 +95,40 @@ test('no permite sustituir un dispositivo ajeno con otro token y el diagnóstico
   assert(!JSON.stringify(result).includes('test-fcm-token'));
   assert.equal((await req('/notifications/devices', maria)).body.test, null);
 });
+
+test('la sesión se renueva con el uso: a la semana el teléfono sigue recibiendo pánicos', async () => {
+  const martin = await as('martin'), maria = await as('maria'); await device(martin);
+  const token = (c: string) => c.slice('mb_session='.length);
+  const expiry = (_c: string) => Date.parse(String(store.get('SELECT expires_at FROM sessions WHERE token_hash=(SELECT session_hash FROM push_devices WHERE member_id=?)', 'demo-martin')?.expires_at));
+  assert.ok(expiry(martin) > Date.now() + 364 * 86400000, 'una sesión nueva dura un año');
+  // Same state the old 7-day rule produced six days and 23 hours after logging in.
+  store.run('UPDATE sessions SET expires_at=? WHERE token_hash=(SELECT session_hash FROM push_devices WHERE member_id=?)', new Date(Date.now() + 3600000).toISOString(), 'demo-martin');
+  const r = await fetch(`${base}/api/bootstrap`, { headers: { Cookie: martin, 'X-MiBarrio': '1' } });
+  assert.equal(r.status, 200);
+  const setCookie = r.headers.get('set-cookie') ?? '';
+  assert.ok(setCookie.startsWith(`mb_session=${token(martin)}`), 'reenvía la misma cookie');
+  assert.match(setCookie, /Max-Age=31536000/);
+  assert.ok(expiry(martin) > Date.now() + 364 * 86400000, 'usar la app extiende la sesión');
+  // A second request within the hour does not rewrite the session or the cookie.
+  assert.equal((await fetch(`${base}/api/bootstrap`, { headers: { Cookie: martin, 'X-MiBarrio': '1' } })).headers.get('set-cookie'), null);
+  await incident(maria, 'panic', []); await service.drain();
+  assert.ok(sent.some(s => s.payload.recipientId === 'demo-martin'), 'el pánico llega al teléfono renovado');
+});
+
+test('al arrancar se extienden las sesiones vigentes sin revivir las vencidas', async () => {
+  const martin = await as('martin'), clara = await as('clara'); await device(martin); await device(clara);
+  const hash = (id: string) => String(store.get('SELECT session_hash FROM push_devices WHERE member_id=?', id)?.session_hash);
+  store.run('UPDATE sessions SET expires_at=? WHERE token_hash=?', new Date(Date.now() + 2 * 86400000).toISOString(), hash('demo-martin'));
+  store.run('UPDATE sessions SET expires_at=? WHERE token_hash=?', new Date(Date.now() - 1000).toISOString(), hash('demo-clara'));
+  store.extendLiveSessions();
+  const at = (id: string) => Date.parse(String(store.get('SELECT expires_at FROM sessions WHERE token_hash=?', hash(id))?.expires_at));
+  assert.ok(at('demo-martin') > Date.now() + 364 * 86400000);
+  assert.ok(at('demo-clara') < Date.now(), 'una sesión vencida no se reactiva');
+});
+
+test('cerrar sesión sigue cortando los avisos al instante', async () => {
+  const martin = await as('martin'), maria = await as('maria'); await device(martin);
+  assert.equal((await req('/logout', martin, 'POST')).status, 200);
+  await incident(maria, 'panic', []); await service.drain();
+  assert.ok(!sent.some(s => s.payload.recipientId === 'demo-martin'));
+});

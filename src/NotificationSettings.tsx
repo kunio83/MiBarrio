@@ -26,7 +26,7 @@ export function NotificationSettings({ userId }: { userId: string }) {
     <AlarmSoundSettings /><EmailNotificationSettings />
     {data?.devices.length ? <div className="surface notification-card"><h2>Mis dispositivos</h2>{data.devices.map(d => <div className="notification-device" key={d.id}><span>{d.label}{d.id === deviceId() ? ' · Este teléfono' : ''}</span><button className="icon-button" disabled={busy} aria-label={`Desactivar ${d.label}`} onClick={() => void work(async () => { if (d.id === deviceId()) await disablePush(userId); else await api(`/notifications/devices/${d.id}`, 'DELETE'); }, 'Dispositivo desactivado.')}><Trash2 size={20} /></button></div>)}</div> : null}
     <details className="help-details"><summary>¿No te llegan los avisos?</summary>
-      <ul><li>Revisá que el teléfono tenga internet y permisos de notificaciones.</li><li>"No molestar" y el ahorro de batería pueden frenarlos.</li><li>La sesión dura 7 días. Si se vence, volvé a ingresar.</li><li>En iPhone: Safari → Compartir → Agregar a inicio. Abrí MiBarrio desde ese ícono. Requiere iOS 16.4 o más.</li>{!optedIn(userId) && !enabled && <li>Activarlos es voluntario y solo afecta a este teléfono.</li>}</ul>
+      <ul><li>Revisá que el teléfono tenga internet y permisos de notificaciones.</li><li>"No molestar" y el ahorro de batería pueden frenarlos.</li><li>Si cerrás sesión, los avisos dejan de llegar a ese teléfono. Volvé a ingresar para recibirlos.</li><li>En iPhone: Safari → Compartir → Agregar a inicio. Abrí MiBarrio desde ese ícono. Requiere iOS 16.4 o más.</li>{!optedIn(userId) && !enabled && <li>Activarlos es voluntario y solo afecta a este teléfono.</li>}</ul>
     </details>
   </section>;
 }

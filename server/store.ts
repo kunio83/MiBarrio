@@ -2,6 +2,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { createHash, createHmac, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import type { House, Incident, Member, Position, Siren, Visit } from '../shared/types.js';
 import { visitState } from '../shared/visits.js';
+export const SESSION_DAYS = 365;
+const SESSION_MS = SESSION_DAYS * 86400000, SESSION_RENEW_MS = 3600000;
+const sessionExpiry = () => new Date(Date.now() + SESSION_MS).toISOString();
 
 export const now = () => new Date().toISOString();
 export const tokenHash = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -238,8 +241,21 @@ export class Store {
   createSession(id: string) {
     const token = randomBytes(32).toString('base64url');
     this.run('DELETE FROM sessions WHERE expires_at<?', now());
-    this.run('INSERT INTO sessions VALUES (?,?,?)', tokenHash(token), id, new Date(Date.now() + 7 * 86400000).toISOString());
+    this.run('INSERT INTO sessions VALUES (?,?,?)', tokenHash(token), id, sessionExpiry());
     return token;
+  }
+  // Sliding session: every use pushes the expiry a full SESSION_DAYS ahead (at most once per hour per
+  // session). Push delivery requires a live session, so a fixed expiry silently stopped panic alerts.
+  // Logout and deactivation still delete sessions immediately.
+  renewSession(token: string) {
+    if (!token) return false;
+    const target = Date.now() + SESSION_MS;
+    return Number(this.run('UPDATE sessions SET expires_at=? WHERE token_hash=? AND expires_at>? AND expires_at<?', new Date(target).toISOString(), tokenHash(token), now(), new Date(target - SESSION_RENEW_MS).toISOString()).changes) > 0;
+  }
+  // Startup migration: sessions created under the old 7-day rule get the new lifetime, so phones that
+  // are not opened before then keep receiving alerts.
+  extendLiveSessions() {
+    return Number(this.run('UPDATE sessions SET expires_at=? WHERE expires_at>? AND expires_at<?', sessionExpiry(), now(), new Date(Date.now() + SESSION_MS - SESSION_RENEW_MS).toISOString()).changes);
   }
   canRead(id: string, user: Member) {
     return !!this.get('SELECT i.id FROM incidents i WHERE i.id=? AND (i.creator_id=? OR EXISTS (SELECT 1 FROM participants p WHERE p.incident_id=i.id AND p.member_id=?))', id, user.id, user.id);

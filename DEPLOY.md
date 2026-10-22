@@ -90,7 +90,7 @@ Con dos vecinos de prueba y una cuenta de portería:
 
 El proveedor puede aceptar un push que el sistema operativo no muestra. Los avisos vencen a los cinco minutos para evitar alarmas antiguas tras recuperar conexión. No molestar, ahorro de batería, detención forzada o pérdida de red afectan recepción. GPS sigue requiriendo app visible.
 
-Las suscripciones se vinculan a la sesión de siete días: vencimiento, logout o baja detienen nuevos envíos. Volver a ingresar renueva el dispositivo si ya estaba habilitado; verificar y enviar prueba. Esta restricción debe explicarse a los vecinos y revisarse antes de depender del sistema durante periodos largos sin abrir la app.
+Las suscripciones se vinculan a la sesión, que es renovable: cada uso la extiende 365 días (como máximo una escritura por hora) y renueva la cookie. Logout o baja detienen nuevos envíos al instante; solo un teléfono sin abrir MiBarrio durante un año deja de recibir. Volver a ingresar renueva el dispositivo si ya estaba habilitado; verificar y enviar prueba. Esta restricción debe explicarse a los vecinos y revisarse antes de depender del sistema durante periodos largos sin abrir la app.
 
 En iOS se ofrece la web instalada en inicio. No se distribuye un equivalente de APK ni se requiere cuenta de desarrollador Apple para Web Push de una PWA. [Documentación WebKit](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/).
 
@@ -177,7 +177,7 @@ Validar todavía el permiso y la grabación/reproducción en teléfonos Android 
 ### Antes de invitar a todo el barrio
 
 1. **Recepción real:** resolver la prueba push fallida; probar Android bloqueado, app en segundo plano/cerrada, y Safari instalado en inicio en iPhone. Usar primero notificación de prueba; coordinar cualquier simulacro de pánico. Registrar recepción y apertura correctas, no solo aceptación del proveedor.
-2. **Sesión:** decidir la duración de acceso y notificaciones. Hoy vencen a los siete días incluso si el vecino no abre MiBarrio. Logout y baja siguen revocando acceso; no se cambió esta política sin definirla con el barrio.
+2. **Sesión (resuelto el 21/10/2026):** antes vencía a los siete días fijos y con ella se cortaban las notificaciones, aunque el vecino usara la app. Ahora es renovable a 365 días y al arrancar el servidor se extienden las sesiones vigentes. Logout y baja siguen revocando acceso; no se cambió esta política sin definirla con el barrio.
 3. **Portería:** invitar a operadores reales con cuentas identificables, probar QR desde la cámara común y desde MiBarrio, vencimiento, cancelación, identidad, ingreso y salida. No compartir la cuenta del administrador.
 4. **Respaldo:** configurar backup automático fuera del volumen Railway y ensayar la restauración de la base real en un entorno aislado. Incluir la clave QR y respaldar el JKS de firma. La prueba local no confirma que exista un backup externo operativo.
 5. **Soporte:** definir cómo recuperar un PIN olvidado, quién administra altas/bajas y quién responde a un aviso. La recuperación de PIN desde la app aún no existe. Acordar contacto alternativo si no hay conexión y responsable de seguimiento de fallos.

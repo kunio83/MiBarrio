@@ -15,7 +15,7 @@ test('diagnóstico de lanzamiento: solo administración y sin correos, tokens ni
       const response = await fetch(origin + '/api/admin/readiness', { headers: { Cookie: login.headers.get('set-cookie')!.split(';')[0] } });
       assert.equal(response.status, name === 'admin' ? 200 : 403);
       if (name === 'admin') {
-        const report = await response.json(); assert.equal(report.sessionDays, 7); assert.equal(report.push.validDevices, 0); assert.equal(report.members.porters, 1);
+        const report = await response.json(); assert.equal(report.sessionDays, 365); assert.equal(report.push.validDevices, 0); assert.equal(report.members.porters, 1);
         assert(!JSON.stringify(report).includes('password')); assert(!JSON.stringify(report).includes('@')); assert(!JSON.stringify(report).includes('María'));
       }
     }
