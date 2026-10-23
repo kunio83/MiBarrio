@@ -179,3 +179,4 @@
   .public-site .platform-button small { font-size: 0.8889rem; }
   .public-site .platform-button > svg { display: none; }
 }
+.public-site .site-link { display: inline-flex; align-items: center; gap: 6px; min-height: 48px; font-weight: 700; color: #1d5a3f; text-decoration: underline; }
