@@ -64,3 +64,11 @@ export function createOtaRuntime(updater:Updater,storage:Pick<Storage,'getItem'|
   }
  };
 }
+
+// Automatic apply while the app keeps running: only right after the neighbor comes back from at least
+// OTA_IDLE_MS away, and never while something must not be interrupted (an alarm on screen, an open sheet
+// or form, audio recording, live location). Cold starts still apply on their own in prepareStart().
+export const OTA_IDLE_MS = 5 * 60000, OTA_APPLY_WINDOW_MS = 60000;
+export function autoApplyAllowed(s: { pending: boolean; idleResumeAt: number; now: number; unsafe: boolean }) {
+ return s.pending && !s.unsafe && s.idleResumeAt > 0 && s.now - s.idleResumeAt >= 0 && s.now - s.idleResumeAt <= OTA_APPLY_WINDOW_MS;
+}

@@ -3,7 +3,7 @@ import './enrollment.css';
 import { NeighborhoodNews } from './NeighborhoodNews';
 import { EmergencyCall } from './EmergencyCall';
 import { AndroidUpdates } from './AndroidUpdates';
-import { otaAppReady } from './ota';
+import { otaAppReady, setOtaBlocker } from './ota';
 import { IncidentAudio } from './IncidentAudio';
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ArrowDownLeft, ArrowRight, Bell, Check, ChevronRight, Clock3, DoorOpen, HandHeart, House, LogOut, MapPin, Navigation, Newspaper, Plus, Radio, ShieldCheck, Siren as SirenIcon, Users, UserRound, Wifi, WifiOff, X } from 'lucide-react';
@@ -126,6 +126,8 @@ function MemberApp({ scanToken }: { scanToken: string | null }) {
   const [message, setMessage] = useState(''); const [busy, setBusy] = useState(false);
   const [newsKind,setNewsKind] = useState<'porter'|'community'|'report'>('porter');
   const [trackingId, setTrackingId] = useState<string | null>(null);
+  // Never auto-apply an update while this phone is sharing its location live.
+  useEffect(() => { setOtaBlocker(() => trackingId !== null); }, [trackingId]);
   const [clock, setClock] = useState(Date.now());
   const lastRequest = useRef<{ key: string; body: unknown; fingerprint: string } | null>(null);
   const refreshing = useRef(false);

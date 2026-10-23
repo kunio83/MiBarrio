@@ -83,3 +83,13 @@ test('OTA: Aplicar ahora ignores bundles for another native shell or missing dow
  assert.equal(await other.applyPending(),false);assert.equal(other.pending(),null);assert.equal(f.sets(),0);
  f.missing();assert.equal(await f.runtime().applyPending(),false);assert.equal(f.sets(),0);assert.equal(f.map.has('mibarrio-ota-pending'),false);
 });
+
+test('OTA automática: solo al volver tras un rato fuera y nunca durante algo que no debe cortarse', async () => {
+ const {autoApplyAllowed, OTA_APPLY_WINDOW_MS} = await import('../shared/ota-lifecycle');
+ const now = 1_000_000, base = { pending: true, idleResumeAt: now - 1000, now, unsafe: false };
+ assert.equal(autoApplyAllowed(base), true, 'volvió hace un segundo después de un rato fuera');
+ assert.equal(autoApplyAllowed({ ...base, pending: false }), false, 'no hay mejora descargada');
+ assert.equal(autoApplyAllowed({ ...base, unsafe: true }), false, 'alarma, hoja abierta, audio o ubicación en vivo');
+ assert.equal(autoApplyAllowed({ ...base, idleResumeAt: 0 }), false, 'nunca estuvo fuera el tiempo suficiente');
+ assert.equal(autoApplyAllowed({ ...base, idleResumeAt: now - OTA_APPLY_WINDOW_MS - 1 }), false, 'ya está usando la app');
+});
