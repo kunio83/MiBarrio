@@ -8,7 +8,7 @@ export async function listenAppLinks() {
   const open = (value: string) => {
     const path = memberAppPath(value, applicationOrigin());
     if (!path) return;
-    history.replaceState({}, '', path);
+    history.replaceState(history.state, '', path);
     window.dispatchEvent(new PopStateEvent('popstate'));
   };
   const listener = await App.addListener('appUrlOpen', event => open(event.url));

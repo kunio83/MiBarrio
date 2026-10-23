@@ -239,3 +239,8 @@ Las pruebas de navegador que suben audio o fotos necesitan ffmpeg. En esta PC no
 ### Aplicación automática de mejoras (interfaz 26)
 
 Además del arranque en frío, `src/ota.ts` aplica el paquete descargado cuando el vecino vuelve a la app después de al menos 5 minutos fuera (`OTA_IDLE_MS`), dentro del minuto siguiente a esa vuelta (`OTA_APPLY_WINDOW_MS`), incluso si la descarga termina recién en ese momento. Nunca se aplica con un `dialog` abierto (hojas de aviso, formularios, detalle con grabación de audio), con la pantalla de alarma activa o con ubicación en vivo (`setOtaBlocker`). La regla está en `autoApplyAllowed` de `shared/ota-lifecycle.ts` y tiene pruebas. Quien tenga una interfaz anterior a la 26 necesita aplicar una vez a mano (o cerrar y abrir la app) para incorporar esta regla.
+
+
+### Navegación y botón atrás (interfaz 27)
+
+Las pantallas forman una pila con Inicio abajo (`stack` en `MemberApp`). Las cuatro pestañas inferiores reemplazan la pila; las demás pantallas se apilan sobre la de origen, y la barra superior dice adónde vuelve («← Cuenta», «← Avisos»). Una sola regla, `goBack`, atiende la barra, el botón atrás de Android (`@capacitor/app` `backButton`) y el gesto atrás del navegador o iPhone (una entrada de historial de guarda mientras no se está en Inicio): primero cierra la hoja abierta, después vuelve a la pantalla anterior y, en Inicio, minimiza la app en Android para que sigan llegando las alarmas. Una alarma entrante no es una hoja: atrás nunca la descarta. Los `popstate` sintéticos de enlaces y notificaciones se ignoran (`isTrusted`). Prueba: `pnpm navigation:check`.

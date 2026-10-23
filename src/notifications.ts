@@ -62,7 +62,7 @@ export async function nativePushListeners() {
   const action = await PushNotifications.addListener('pushNotificationActionPerformed', result => {
     const url = String(result.notification.data?.url ?? '/app');
     if (!/^\/app(?:\?|$)/.test(url)) return;
-    history.replaceState({}, '', url); window.dispatchEvent(new Event('mibarrio-open-notification')); window.dispatchEvent(new PopStateEvent('popstate'));
+    history.replaceState(history.state, '', url); window.dispatchEvent(new Event('mibarrio-open-notification')); window.dispatchEvent(new PopStateEvent('popstate'));
   });
   return () => { void received.remove(); void action.remove(); };
 }

@@ -6,7 +6,7 @@ import { AndroidUpdates } from './AndroidUpdates';
 import { otaAppReady, setOtaBlocker } from './ota';
 import { IncidentAudio } from './IncidentAudio';
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowDownLeft, ArrowRight, Bell, Check, ChevronRight, Clock3, DoorOpen, HandHeart, House, LogOut, MapPin, Navigation, Newspaper, Plus, Radio, ShieldCheck, Siren as SirenIcon, Users, UserRound, Wifi, WifiOff, X } from 'lucide-react';
+import { ArrowDownLeft, ArrowLeft, ArrowRight, Bell, Check, ChevronRight, Clock3, DoorOpen, HandHeart, House, LogOut, MapPin, Navigation, Newspaper, Plus, Radio, ShieldCheck, Siren as SirenIcon, Users, UserRound, Wifi, WifiOff, X } from 'lucide-react';
 import type { Bootstrap, Incident, IncidentKind, Member, Siren, House as HouseRecord } from '../shared/types';
 import { api, ApiError, applicationOrigin } from './api';
 import { getPosition, watchPosition } from './location';
@@ -15,6 +15,7 @@ import { IncidentLocationMap } from './IncidentLocationMap';
 import { houseMapUrl } from '../shared/houses';
 import { VisitsPanel, GuestVisitPass } from './Visits';
 import { Capacitor } from '@capacitor/core';
+import { App as NativeApp } from '@capacitor/app';
 import { PublicSite } from './PublicSite';
 import { NotificationSettings } from './NotificationSettings';
 import { enablePush, optedIn, type PushConfig } from './notifications';
@@ -74,7 +75,7 @@ function Login({ onLogin }: { onLogin: () => void }) {
     try {
       const result = await api<{ pending?: boolean; status?: string }>(token ? '/register' : '/login', 'POST', token ? { token, email, emailConfirmation, pin } : { email, pin });
       if (result.pending) { setPending(result.status === 'rejected' ? 'Tu solicitud no fue aprobada. Consultá a administración.' : 'Tu cuenta está pendiente de aprobación. Volvé a ingresar cuando administración la apruebe.'); return; }
-      if (token) history.replaceState({}, '', '/app');
+      if (token) history.replaceState(history.state, '', '/app');
       onLogin();
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
@@ -103,6 +104,9 @@ function Neighborhood() {
 }
 
 type Tab = 'home' | 'activity' | 'visits' | 'neighbors' | 'account' | 'sirens' | 'admin' | 'setup' | 'notifications' | 'news';
+// The four bottom tabs. Every other screen is opened on top of the screen it came from.
+const bottomTabs: Tab[] = ['home', 'activity', 'visits', 'account'];
+const screenNames: Record<Tab, string> = { home: 'Inicio', activity: 'Avisos', visits: 'Visitas', account: 'Cuenta', neighbors: 'Mis vecinos', sirens: 'Mi sirena', admin: 'Administración', setup: 'Barrio y casas', notifications: 'Notificaciones', news: 'Novedades' };
 type Dialog = { kind: 'panic' | 'alert' | 'house' | 'contacts' | 'siren' | 'invite' | 'incident'; id?: string } | null;
 export function App() {
   useEffect(() => { void otaAppReady().catch(() => {}); }, []);
@@ -113,7 +117,7 @@ export function App() {
   const readScan = () => visitToken(new URLSearchParams(location.hash.slice(1)).get('pase') ?? '');
   const [scanToken, setScanToken] = useState(readScan);
   useEffect(() => { const update = () => { setToken(readPass()); setScanToken(readScan()); setEnrollment(readEnrollment()); }; window.addEventListener('hashchange', update); window.addEventListener('popstate', update); return () => { window.removeEventListener('hashchange', update); window.removeEventListener('popstate', update); }; }, []);
-  if (enrollment !== null) return <Enrollment key={enrollment} token={enrollment} onDone={() => { history.replaceState({}, '', '/app'); window.dispatchEvent(new PopStateEvent('popstate')); }} />;
+  if (enrollment !== null) return <Enrollment key={enrollment} token={enrollment} onDone={() => { history.replaceState(history.state, '', '/app'); window.dispatchEvent(new PopStateEvent('popstate')); }} />;
   if (token !== null) return <GuestVisitPass key={token} token={token} />;
   const privateRoute = Capacitor.isNativePlatform() || /^\/app\/?$/.test(location.pathname) || new URLSearchParams(location.search).has('invitation');
   return privateRoute ? <MemberApp scanToken={scanToken} /> : <PublicSite />;
@@ -122,7 +126,11 @@ export function App() {
 function MemberApp({ scanToken }: { scanToken: string | null }) {
   const [data, setData] = useState<Bootstrap | null>(null);
   const [loading, setLoading] = useState(true); const [online, setOnline] = useState(true);
-  const [tab, setTab] = useState<Tab>('home'); const [dialog, setDialog] = useState<Dialog>(null);
+  // Screens form a stack with Inicio at the bottom, so back always returns to where the neighbor came from.
+  const [stack, setStack] = useState<Tab[]>(['home']); const [dialog, setDialog] = useState<Dialog>(null);
+  const tab = stack[stack.length - 1];
+  // Direct jumps (deep links, account switch) keep Inicio underneath.
+  const setTab = useCallback((next: Tab) => setStack(next === 'home' ? ['home'] : ['home', next]), []);
   const [message, setMessage] = useState(''); const [busy, setBusy] = useState(false);
   const [newsKind,setNewsKind] = useState<'porter'|'community'|'report'>('porter');
   const [trackingId, setTrackingId] = useState<string | null>(null);
@@ -132,7 +140,7 @@ function MemberApp({ scanToken }: { scanToken: string | null }) {
   const lastRequest = useRef<{ key: string; body: unknown; fingerprint: string } | null>(null);
   const refreshing = useRef(false);
   const previousUser = useRef<string | null>(null);
-  const scanHandled = useCallback(() => { history.replaceState({}, '', '/app'); window.dispatchEvent(new PopStateEvent('popstate')); }, []);
+  const scanHandled = useCallback(() => { history.replaceState(history.state, '', '/app'); window.dispatchEvent(new PopStateEvent('popstate')); }, []);
   useEffect(() => {
     const id = data?.user.id ?? null;
     if (previousUser.current !== id) {
@@ -164,9 +172,9 @@ function MemberApp({ scanToken }: { scanToken: string | null }) {
   useEffect(() => {
     if (!data) return;
     const params = new URLSearchParams(location.search), incidentId = params.get('incident'), section = params.get('section');
-    if (incidentId && data.incidents.some(i => i.id === incidentId)) { setTab('activity'); setDialog({ kind: 'incident', id: incidentId }); history.replaceState({}, '', '/app'); }
-    else if (section && ['news-porter','news-community','news-report'].includes(section)) { setNewsKind(section.slice(5) as 'porter'|'community'|'report'); setTab('news'); history.replaceState({}, '', '/app'); }
-    else if (section === 'visits' || section === 'notifications' || section === 'news') { setTab(section); history.replaceState({}, '', '/app'); }
+    if (incidentId && data.incidents.some(i => i.id === incidentId)) { setTab('activity'); setDialog({ kind: 'incident', id: incidentId }); history.replaceState(history.state, '', '/app'); }
+    else if (section && ['news-porter','news-community','news-report'].includes(section)) { setNewsKind(section.slice(5) as 'porter'|'community'|'report'); setTab('news'); history.replaceState(history.state, '', '/app'); }
+    else if (section === 'visits' || section === 'notifications' || section === 'news') { setTab(section); history.replaceState(history.state, '', '/app'); }
   }, [data]);
   useEffect(() => {
     if (!data) return;
@@ -188,6 +196,38 @@ function MemberApp({ scanToken }: { scanToken: string | null }) {
     const expiry = setTimeout(() => setTrackingId(null), Math.max(0, Date.parse(incident.tracking!.expiresAt) - Date.now()));
     return () => { alive = false; stopWatch(); clearTimeout(expiry); };
   }, [trackingId, data?.user.id, data?.incidents.find(i => i.id === trackingId)?.tracking?.stoppedAt, data?.incidents.find(i => i.id === trackingId)?.status, refresh]);
+  // One back rule for the Android back button, the browser/iPhone back gesture and the on-screen back bar:
+  // close the open sheet, else return to the previous screen, else (on Inicio) leave the app running.
+  // An incoming alarm is not a sheet, so back never dismisses it.
+  const navState = useRef({ stack, dialog }); navState.current = { stack, dialog };
+  const goBack = useCallback((): 'sheet' | 'screen' | 'root' => {
+    const open = [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].pop();
+    if (open) { open.dispatchEvent(new Event('cancel', { cancelable: true })); return 'sheet'; }
+    if (navState.current.stack.length > 1) { setStack(s => s.length > 1 ? s.slice(0, -1) : s); window.scrollTo({ top: 0 }); return 'screen'; }
+    return 'root';
+  }, []);
+  // Browsers only offer "back" through history: keep one guard entry while not on Inicio.
+  useEffect(() => {
+    if (stack.length === 1 && !dialog) return;
+    if (!history.state?.mbGuard) history.pushState({ ...(history.state ?? {}), mbGuard: true }, '');
+  }, [stack.length, dialog]);
+  useEffect(() => {
+    const onPop = (event: PopStateEvent) => {
+      // Synthetic popstate events come from link and notification handlers, not from a back gesture.
+      if (!event.isTrusted || event.state?.mbGuard) return;
+      const before = navState.current.stack.length, result = goBack();
+      if (result !== 'root' && (result === 'screen' ? before - 1 : before) > 1) history.pushState({ ...(history.state ?? {}), mbGuard: true }, '');
+    };
+    const onRequest = () => { goBack(); };
+    window.addEventListener('popstate', onPop); window.addEventListener('mibarrio-back', onRequest);
+    return () => { window.removeEventListener('popstate', onPop); window.removeEventListener('mibarrio-back', onRequest); };
+  }, [goBack]);
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    // On Inicio, back sends MiBarrio to the background instead of closing it, so alarms keep arriving.
+    const handle = NativeApp.addListener('backButton', () => { if (goBack() === 'root') void NativeApp.minimizeApp().catch(() => {}); });
+    return () => { void handle.then(h => h.remove()); };
+  }, [goBack]);
   async function perform(fn: () => Promise<unknown>, success?: string) {
     setBusy(true); setMessage('');
     try { await fn(); await refresh(); if (success) setMessage(success); return true; }
@@ -228,14 +268,16 @@ function MemberApp({ scanToken }: { scanToken: string | null }) {
     { id: 'account', label: 'Cuenta', icon: <UserRound size={23} /> },
   ];
   if (user.role === 'manager') nav.splice(nav.findIndex(n => n.id === 'visits'), 1);
-  const changeTab = (next: Tab) => { setTab(next); window.scrollTo({ top: 0 }); };
+  const changeTab = (next: Tab) => { if (bottomTabs.includes(next)) setTab(next); else setStack(s => s[s.length - 1] === next ? s : [...s, next]); window.scrollTo({ top: 0 }); };
+  const section = [...stack].reverse().find(t => bottomTabs.includes(t)) ?? 'home';
+  const previous = stack.length > 1 ? stack[stack.length - 2] : null;
   return <FeedbackContext.Provider value={message}><div className="app-shell app-mobile">
     <IncomingAlarm incidents={data.incidents} userId={user.id} busy={busy || !online} onOpen={id => setDialog({ kind: 'incident', id })} onAck={id => void perform(() => api(`/incidents/${id}/ack`, 'POST'))} />
     <div className="workspace"><header className="topbar"><Brand /><div className={`connection ${online ? 'online' : 'offline'}`} role="status" aria-label={online ? 'Conectado al servidor' : 'Sin conexión'}>{online ? <Wifi size={18} /> : <WifiOff size={18} />}<span>{online ? 'Conectado' : 'Sin conexión'}</span></div></header>
       <main className={`main-content ${tab === 'home' ? 'home-content' : ''}`}>
         {(data.config.demo || !data.config.pushReady) && <div className="trial-label">Modo prueba · no llega a los celulares</div>}
         {!online && <div className="info-card tone-red offline-notice" role="status"><span className="tile-icon"><WifiOff size={24} /></span><div><strong>Sin conexión</strong><span>No se pueden enviar avisos. Ante una emergencia, llamá al 911.</span><button className="button subtle" onClick={() => void refresh()}>Reintentar</button></div></div>}
-        {['notifications', 'neighbors', 'sirens', 'admin', 'setup'].includes(tab) && <button className="text-button back-to-account" onClick={() => changeTab('account')}>← Volver a mi cuenta</button>}
+        {previous && !bottomTabs.includes(tab) && <button className="back-bar" onClick={() => { goBack(); }} aria-label={`Volver a ${screenNames[previous]}`}><ArrowLeft size={24} />{screenNames[previous]}</button>}
         {tab !== 'account' && <AndroidUpdates account={false} />}
         {message && <div className="feedback" role="status"><span>{message}</span><button className="icon-button" aria-label="Cerrar mensaje" onClick={() => setMessage('')}><X size={20} /></button></div>}
         {tab === 'home' && <section className="panic-home" aria-label="Pedir ayuda">
@@ -282,7 +324,7 @@ function MemberApp({ scanToken }: { scanToken: string | null }) {
 
       </main>
     </div>
-    <nav className="bottom-tabs" aria-label="Navegación principal">{nav.map(n => <button key={n.id} className={(tab === n.id || (n.id === 'activity' && tab === 'news') || (n.id === 'account' && ['notifications', 'neighbors', 'sirens', 'admin', 'setup'].includes(tab))) ? 'selected' : ''} aria-current={(tab === n.id || (n.id === 'activity' && tab === 'news') || (n.id === 'account' && ['notifications', 'neighbors', 'sirens', 'admin', 'setup'].includes(tab))) ? 'page' : undefined} onClick={() => changeTab(n.id)}><span className="tab-icon">{n.icon}{((n.id === 'activity' && active.length > 0) || (n.id === 'visits' && data.pendingVisits > 0)) && <span className="tab-badge">{n.id === 'visits' ? data.pendingVisits : active.length}</span>}</span><span>{n.label}</span></button>)}</nav>
+    <nav className="bottom-tabs" aria-label="Navegación principal">{nav.map(n => <button key={n.id} className={(section === n.id) ? 'selected' : ''} aria-current={(section === n.id) ? 'page' : undefined} onClick={() => changeTab(n.id)}><span className="tab-icon">{n.icon}{((n.id === 'activity' && active.length > 0) || (n.id === 'visits' && data.pendingVisits > 0)) && <span className="tab-badge">{n.id === 'visits' ? data.pendingVisits : active.length}</span>}</span><span>{n.label}</span></button>)}</nav>
     {dialog?.kind === 'panic' || dialog?.kind === 'alert' || dialog?.kind === 'house' ? <EmitDialog audience={dialog.kind === 'house' ? 'house' : 'private'} kind={dialog.kind === 'house' ? 'alert' : dialog.kind} data={data} busy={busy} onClose={() => { if (!busy) setDialog(null); }} onEmit={emit} /> : null}
     {dialog?.kind === 'contacts' && !staffWithoutHouse(user) && <ContactsDialog data={data} busy={busy} onClose={() => setDialog(null)} onSave={async ids => { if (await perform(() => api('/contacts', 'PUT', { ids }), 'Tu círculo se actualizó.')) setDialog(null); }} />}
     {dialog?.kind === 'siren' && <SirenDialog busy={busy} onClose={() => setDialog(null)} onSave={async (label, model) => { if (await perform(() => api('/sirens', 'POST', { label, model }), 'Equipo registrado. Falta validar y conectar el hardware.')) setDialog(null); }} />}

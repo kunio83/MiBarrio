@@ -252,3 +252,5 @@ label { color: var(--ink); }
 .visit-search { border: 2px solid #9aa89e; border-radius: 14px; box-shadow: none; }
 .visit-search:focus-within { border-color: var(--brand); box-shadow: 0 0 0 4px #1d5a3f26; }
 .visit-search input, .visit-search input:focus { border: 0; box-shadow: none; outline: none; }
+.back-bar { display: inline-flex; align-items: center; gap: 8px; min-height: 52px; margin: 6px 0 0; padding: 0 6px 0 2px; background: transparent; color: var(--brand-dark); font-size: 1.15rem; font-weight: 800; border-radius: 12px; }
+.back-bar:active { background: #d6eadc; }
