@@ -96,7 +96,7 @@ function Login({ onLogin }: { onLogin: () => void }) {
         {error && <p role="alert" className="error-text">{error}</p>}<button className="button primary full" disabled={busy || (token !== null && !invite)}>{busy ? 'Un momento…' : token ? 'Crear mi cuenta' : 'Ingresar'}<ArrowRight size={18} /></button>
       </form>}
       {token && <p className="muted">Los avisos por correo quedan activados al crear tu cuenta. Podés desactivarlos en Cuenta.</p>}
-      <p className="login-help"><ShieldCheck size={16} /> Solo vecinos aprobados.</p>
+      <p className="login-help"><ShieldCheck size={16} /> Solo vecinos aprobados.</p><p className="login-help">¿Olvidaste tu PIN? Pedile uno nuevo a la administración de MiBarrio.</p>
       {config?.demo && <div className="demo-accounts"><span className="eyebrow">EXPLORÁ EL PILOTO LOCAL</span><p>Demo · Sin avisos reales.</p><div className="demo-grid">{accounts.map(a => <button key={a.id} onClick={() => void demoLogin(a.id)} disabled={busy}><Avatar user={a} small /><span>{a.name.split(' · ')[0]}<small>{roleLabel(a)}</small></span><ChevronRight size={15} /></button>)}</div></div>}
     </div></div></div>;
 }

@@ -1,5 +1,34 @@
 export type Guide = { id: string; title: string; role: string; summary: string; note?: string; steps: { title: string; text: string; image: string; alt: string }[] };
+
+// What each profile can do. Rendered on the public site (/tutoriales#perfiles) and copied into DEPLOY.md.
+// true = sí, false = no, text = partial. Keep in sync with server permissions (server/app.ts, visits.ts, shared/notices.ts).
+export const roleColumns = ['Vecino', 'Portería', 'Administración del barrio', 'Administración'] as const;
+export const roleRows: { action: string; values: (boolean | string)[] }[] = [
+  { action: 'Activar un pánico para todo el barrio', values: [true, true, true, true] },
+  { action: 'Recibir los pánicos', values: [true, true, true, true] },
+  { action: 'Enviar una alerta privada a quien elija', values: [true, false, false, true] },
+  { action: 'Avisar solo a su casa', values: [true, false, false, true] },
+  { action: 'Mandar un aviso con alarma a todo el barrio', values: [false, true, false, false] },
+  { action: 'Ofrecerse a ayudar en un aviso', values: [true, false, false, true] },
+  { action: 'Crear pases de visita', values: [true, false, false, false] },
+  { action: 'Registrar ingresos y salidas', values: [false, true, false, true] },
+  { action: 'Ver visitas', values: ['Las suyas', 'Todas', false, 'Todas'] },
+  { action: 'Avisar a una casa (paquetes, alguien esperando)', values: [false, true, false, true] },
+  { action: 'Publicar avisos para todos, sin alarma', values: [false, true, true, true] },
+  { action: 'Reportar un problema del barrio', values: [true, true, true, true] },
+  { action: 'Atender problemas (cambiar su estado)', values: [false, false, true, true] },
+  { action: 'Ver quién reportó un problema', values: ['Nombre', 'Nombre', 'Solo la casa', 'Nombre'] },
+  { action: 'Aprobar altas, invitar y dar de baja', values: [false, false, false, true] },
+  { action: 'Restablecer PIN y editar casas', values: [false, false, false, true] },
+  { action: 'Leer alertas privadas de otros', values: [false, false, false, false] },
+];
 export const guides: Guide[] = [
+  { id:'empezar',title:'Primeros pasos en MiBarrio',role:'Vecinos',summary:'Crear tu cuenta, instalar la app y activar los avisos.',note:'Si te olvidás el PIN o algo no funciona, escribile a la administración de MiBarrio. Cada persona de la casa puede tener su propia cuenta.',steps:[
+    {title:'Abrí el enlace del barrio',text:'Tocá el enlace que llegó al grupo de WhatsApp del barrio. Elegí tu casa, escribí tu nombre, tu correo dos veces y un PIN de 4 números que te acuerdes. Tocá Crear mi cuenta.',image:'registro-barrio',alt:'Formulario de inscripción con casa, nombre, correo repetido y PIN'},
+    {title:'Esperá la aprobación',text:'Administración revisa que la casa sea la tuya y te aprueba. Mientras tanto, desde esa misma pantalla podés instalar la app.',image:'registro-enviado',alt:'Cuenta creada esperando aprobación, con el botón para instalar la app'},
+    {title:'Instalá la app',text:'En Android tocá Descargar para Android y seguí la guía Instalar MiBarrio. En iPhone abrí la web en Safari, tocá Compartir y elegí Agregar a inicio.',image:'instalar-web',alt:'Web de MiBarrio con los botones para Android y iPhone'},
+    {title:'Entrá y activá los avisos',text:'Entrá con tu correo y tu PIN. Andá a Cuenta → Notificaciones y tocá Activar notificaciones. Después tocá Enviar prueba y bloqueá el teléfono: a los 10 segundos tiene que sonar.',image:'notificaciones',alt:'Pantalla de notificaciones con el botón Activar notificaciones'},
+    {title:'Si necesitás ayuda',text:'Tocá PÁNICO solo en una emergencia: avisa a todo el barrio. Para avisar solo a algunos vecinos, usá Alerta privada. Si hay que llamar a la policía, usá Llamar al 911: la app no llama sola.',image:'inicio',alt:'Inicio con el botón de pánico y las alertas'}]},
   { id:'instalar',title:'Instalar MiBarrio',role:'Todos',summary:'Android con la APK del barrio; iPhone desde Safari.',note:'MiBarrio no está en Play Store porque es solo para el barrio. Si te trabás en algún paso, pedile ayuda a administración.',steps:[
     {title:'Descargá la app',text:'En el celular abrí kunio83.github.io/MiBarrio. En Android tocá el botón verde Android · Descargar APK. Si Chrome pregunta si querés descargar el archivo, tocá Descargar y después Abrir.',image:'instalar-web',alt:'Web de MiBarrio con los botones para Android y iPhone'},
     {title:'Permití la instalación',text:'La primera vez, Android avisa que por seguridad no permite instalar apps desde Chrome. Tocá Configuración, activá Permitir de esta fuente y volvé con la flecha de atrás. Solo se hace una vez.',image:'instalar-permiso',alt:'Ajuste de Android para permitir instalar apps desde Chrome'},

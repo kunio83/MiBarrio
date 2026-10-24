@@ -180,3 +180,25 @@
   .public-site .platform-button > svg { display: none; }
 }
 .public-site .site-link { display: inline-flex; align-items: center; gap: 6px; min-height: 48px; font-weight: 700; color: #1d5a3f; text-decoration: underline; }
+
+/* Roles table: a regular table on wide screens, one card per action on phones. */
+.public-site .roles-section { padding-block: 48px; }
+.public-site .roles-section h2 { font-size: clamp(1.6rem, 3vw, 2.2rem); margin: 8px 0 12px; }
+.public-site .roles-section > p { max-width: 46rem; margin-bottom: 20px; }
+.public-site .roles-table { width: 100%; border-collapse: separate; border-spacing: 0; background: #fff; border-radius: 18px; overflow: hidden; box-shadow: 0 1px 2px #0b1f1414, 0 4px 14px #0b1f140d; font-size: 1rem; }
+.public-site .roles-table th, .public-site .roles-table td { padding: 12px 14px; border-bottom: 1px solid #e3e8df; text-align: left; vertical-align: middle; }
+.public-site .roles-table thead th { background: #133d2b; color: #fff; font-weight: 800; }
+.public-site .roles-table tbody th { font-weight: 700; color: #17231d; }
+.public-site .roles-table td.is-yes { color: #0d3d24; font-weight: 700; background: #e3f4ea; }
+.public-site .roles-table td.is-yes svg { vertical-align: -3px; }
+.public-site .roles-table td.is-no { color: #4b5751; }
+.public-site .roles-table td.is-partial { color: #5a3500; background: #fff3d9; font-weight: 700; }
+@media (max-width: 760px) {
+  .public-site .roles-table, .public-site .roles-table tbody, .public-site .roles-table tr, .public-site .roles-table th, .public-site .roles-table td { display: block; width: 100%; }
+  .public-site .roles-table { background: transparent; box-shadow: none; }
+  .public-site .roles-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .public-site .roles-table tr { background: #fff; border-radius: 16px; margin-bottom: 12px; box-shadow: 0 1px 2px #0b1f1414, 0 4px 14px #0b1f140d; overflow: hidden; }
+  .public-site .roles-table tbody th { background: #133d2b; color: #fff; border: 0; }
+  .public-site .roles-table td { display: flex; justify-content: space-between; gap: 12px; }
+  .public-site .roles-table td::before { content: attr(data-label); font-weight: 600; color: #17231d; }
+}

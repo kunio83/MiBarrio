@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowRight, Check, Share2 } from 'lucide-react';
+import { ArrowRight, Check, Share2, Smartphone } from 'lucide-react';
+import { androidDownloadUrl } from './android-release';
+import { siteUrl } from './site-links';
 import { Capacitor } from '@capacitor/core';
 import { Share } from '@capacitor/share';
 import type { House, Member } from '../shared/types';
@@ -23,7 +25,7 @@ export function Enrollment({ token, onDone }: { token: string; onDone: () => voi
     catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   return <div className="login-page enrollment-page"><div className="login-panel"><div className="login-box"><span className="eyebrow">MIBARRIO</span><h1>{submitted ? 'Tu cuenta está creada' : 'Sumate al barrio'}</h1>
-    {submitted ? <><p className="notice"><Check size={22} />Administración debe aprobar tu casa antes de habilitar el acceso.</p><button className="button primary full" disabled={busy} onClick={() => void check()}>{busy ? 'Consultando…' : 'Comprobar aprobación'}</button></> : !info ? <p role="status">{error || 'Comprobando enlace…'}</p> : <><p className="muted">{info.name} · Cada persona usa su propio correo y PIN.</p><form onSubmit={submit}>
+    {submitted ? <><p className="notice"><Check size={22} />Administración debe aprobar tu casa antes de habilitar el acceso.</p><div className="info-card tone-blue"><span className="tile-icon"><Smartphone size={24} /></span><div><strong>Mientras tanto, instalá la app</strong><span>En iPhone: abrí esta web en Safari, tocá Compartir y elegí Agregar a inicio.</span><a className="button primary" href={androidDownloadUrl}>Descargar para Android</a><a className="text-button" href={siteUrl('/tutoriales/instalar')}>Ver cómo instalarla</a></div></div><button className="button primary full" disabled={busy} onClick={() => void check()}>{busy ? 'Consultando…' : 'Comprobar aprobación'}</button></> : !info ? <p role="status">{error || 'Comprobando enlace…'}</p> : <><p className="muted">{info.name} · Cada persona usa su propio correo y PIN.</p><form onSubmit={submit}>
       <label>Tu casa<select required value={house} onChange={e => setHouse(e.target.value)}><option value="">Elegí tu casa</option>{info.houses.map(h => <option key={h.code} value={h.code}>{h.label === 'Casa '+h.code ? h.label : 'Casa '+h.code+' · '+h.label}</option>)}</select></label>
       <label>Nombre y apellido<input required autoComplete="name" minLength={2} maxLength={100} value={name} onChange={e => setName(e.target.value)} /></label>
       <label>Correo electrónico<input required type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={254} value={email} onChange={e => setEmail(e.target.value)} /></label>

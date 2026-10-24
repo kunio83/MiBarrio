@@ -286,3 +286,30 @@ Hacerlo en un momento sin uso: la app queda unos segundos sin servicio. **Este p
 ### Cambiar la llave de backup
 
 Generar una nueva, cargarla en Railway (`railway variable set BACKUP_TOKEN=...`) y en `/opt/mibarrio-backup/config` de la VPS, y guardar la copia local en `data/vps-backup/config`. La skill `mibarrio-ops` lo hace sin mostrar la llave.
+
+
+## Qué puede hacer cada rol
+
+Fuente única: `roleColumns` y `roleRows` en `src/tutorials.ts`, que también se muestra en la web (/tutoriales#perfiles). Si cambia un permiso en el servidor, actualizar esos datos y esta tabla.
+
+| Acción | Vecino | Portería | Administración del barrio | Administración |
+|---|---|---|---|---|
+| Activar un pánico para todo el barrio | Sí | Sí | Sí | Sí |
+| Recibir los pánicos | Sí | Sí | Sí | Sí |
+| Enviar una alerta privada a quien elija | Sí | — | — | Sí |
+| Avisar solo a su casa | Sí | — | — | Sí |
+| Mandar un aviso con alarma a todo el barrio | — | Sí | — | — |
+| Ofrecerse a ayudar en un aviso | Sí | — | — | Sí |
+| Crear pases de visita | Sí | — | — | — |
+| Registrar ingresos y salidas | — | Sí | — | Sí |
+| Ver visitas | Las suyas | Todas | — | Todas |
+| Avisar a una casa (paquetes, alguien esperando) | — | Sí | — | Sí |
+| Publicar avisos para todos, sin alarma | — | Sí | Sí | Sí |
+| Reportar un problema del barrio | Sí | Sí | Sí | Sí |
+| Atender problemas (cambiar su estado) | — | — | Sí | Sí |
+| Ver quién reportó un problema | Nombre | Nombre | Solo la casa | Nombre |
+| Aprobar altas, invitar y dar de baja | — | — | — | Sí |
+| Restablecer PIN y editar casas | — | — | — | Sí |
+| Leer alertas privadas de otros | — | — | — | — |
+
+«Administración» es el dueño de MiBarrio (único administrador). «Administración del barrio» es la empresa administradora: rol `manager`.
