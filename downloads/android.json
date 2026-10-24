@@ -2,12 +2,12 @@
   "available": true,
   "nativeFingerprint": "48986ff429843ad3b68daf06026f83b44d04cbedcac0ed69bc9f91ab646d73d1",
   "appId": "app.mibarrio.mobile",
-  "versionCode": 103190,
-  "versionName": "0.2.31-r90",
-  "sha256": "976a40e9e169eae48f1079a720a7415a589b65c567feaf147aafd176facec1a9",
-  "size": 9138683,
-  "publishedAt": "2026-10-24T21:28:11.611Z",
+  "versionCode": 103290,
+  "versionName": "0.2.32-r90",
+  "sha256": "9dbcb277318c7bf13c9bdb14dfcafdda64a165b16e58ceb0c7ba7b8a5e388404",
+  "size": 9139159,
+  "publishedAt": "2026-10-24T22:09:19.085Z",
   "url": "mibarrio.apk",
   "pushConfigured": true,
-  "commit": "39807efe19de9bc4f64894e5a7218c4053fb7e47"
+  "commit": "d5ec08869f99288142a94f7e0d6b388c93bf9adc"
 }
