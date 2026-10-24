@@ -7,6 +7,7 @@ import { registerVisits } from './visits.js';
 import { registerNotifications, type Notifications } from './notifications.js';
 import { registerEmailNotifications, type EmailNotifications } from './email-notifications.js';
 import { registerReleases } from './releases.js';
+import { registerBackup, lastBackup } from './backup-route.js';
 import { registerNotices } from './notices.js';
 import { registerEnrollment } from './enrollment.js';
 import { androidAssetLinks } from './android-app-links.js';
@@ -29,7 +30,7 @@ function cookie(req: Request) {
   return v?.slice('mb_session='.length) ?? '';
 }
 
-export function createApp(store: Store, options: { demo?: boolean; name?: string; secureCookie?: boolean; publicOrigin?: string; notifications?: Notifications; emailNotifications?: EmailNotifications; releaseDir?: string; apkUploadToken?: string; audioConverter?: AudioConverter } = {}) {
+export function createApp(store: Store, options: { demo?: boolean; name?: string; secureCookie?: boolean; publicOrigin?: string; notifications?: Notifications; emailNotifications?: EmailNotifications; releaseDir?: string; apkUploadToken?: string; backupToken?: string; audioConverter?: AudioConverter } = {}) {
   const app = express();
   const demo = Boolean(options.demo);
   const loginAttempts = new Map<string, { count: number; until: number }>();
@@ -41,6 +42,7 @@ export function createApp(store: Store, options: { demo?: boolean; name?: string
   });
   app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   registerReleases(app, options.releaseDir, options.apkUploadToken);
+  registerBackup(app, store, options.backupToken);
   app.use('/api/incidents/:id/audio', express.json({ limit: '1400kb' }));
   app.use('/api/neighborhood-notices', express.json({ limit: '900kb' }));
   app.use(express.json({ limit: '256kb' }));
@@ -72,6 +74,7 @@ export function createApp(store: Store, options: { demo?: boolean; name?: string
       houses: { total: store.houses().length, mapped: count('SELECT COUNT(*) n FROM houses WHERE lat IS NOT NULL AND lng IS NOT NULL'), expected: store.get('SELECT expected_houses FROM neighborhood WHERE id=1')?.expected_houses ?? null },
       push: { configured: options.notifications?.ready() ?? { web: false, android: false }, membersWithValidDevices: new Set(validDevices.map(d => d.member_id)).size, validDevices: validDevices.length, staleDevices: count('SELECT COUNT(*) n FROM push_devices') - validDevices.length, last24Hours: summarize('push_events') },
       email: { configured: store.emailEnabled, optedInMembers: count('SELECT COUNT(*) n FROM members m LEFT JOIN email_preferences p ON p.member_id=m.id WHERE m.active=1 AND COALESCE(p.enabled,1)=1'), reservedLast24Hours: count('SELECT COUNT(*) n FROM email_send_budget WHERE reserved_at>?', since), last24Hours: summarize('email_jobs') },
+      backup: { configured: Boolean(options.backupToken), last: lastBackup(store) },
       hardwareReady: false,
     });
   });
