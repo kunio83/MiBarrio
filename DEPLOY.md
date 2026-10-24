@@ -325,3 +325,7 @@ Cómo funciona (`server/maintenance.ts`): al arrancar, si existe la variable `MI
 ## Inscripción abierta
 
 El 24/10/2026 se abrió la inscripción del barrio. El enlace vence el 23/11/2026 y está guardado en `data/enrollment-link.txt` (privado). Se renueva o cierra en Cuenta → Administración. El tutorial para mandar al grupo es https://kunio83.github.io/MiBarrio/tutoriales/empezar y la tabla de perfiles está en https://kunio83.github.io/MiBarrio/tutoriales#perfiles.
+
+### Aprobación automática de altas (24/10/2026)
+
+A pedido del dueño, que no conoce a todos los vecinos, el enlace de inscripción puede aprobar solo: el interruptor «Aprobar automáticamente» en Cuenta → Administración (`autoApprove` en el enlace guardado en `app_secrets`). Con él activo, la inscripción crea la cuenta activa al instante y el vecino entra directo. Siguen valiendo la casa del padrón, el correo único, el límite por conexión y el vencimiento de 30 días del enlace. Los enlaces nuevos empiezan en aprobación manual. Si aparece alguien que no corresponde: Borrar cuenta (sin historial) o Dar de baja, y Renovar enlace si se filtró. Riesgo aceptado por el dueño: cualquiera con el enlace ve nombres y casas, recibe pánicos con ubicación y puede activar uno.

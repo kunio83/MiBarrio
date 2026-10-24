@@ -82,3 +82,20 @@ test('App Links de inscripción aceptan solo token y dominio propios',()=>{
   const origin='https://mibarrio.example',token='a'.repeat(43);assert.equal(memberAppPath(origin+'/app#alta='+token,origin),'/app#alta='+token);
   assert.equal(memberAppPath('https://evil.example/app#alta='+token,origin),null);assert.equal(memberAppPath(origin+'/app#alta='+token+'&alta='+token,origin),null);assert.equal(memberAppPath(origin+'/app?evil=1#alta='+token,origin),null);
 });
+
+test('aprobación automática: el vecino entra al instante, con las mismas validaciones y volviendo a manual cuando se desactiva',async()=>{
+  const f=await fixture();try{
+    const on=await f.req('/admin/enrollment',f.admin,'PUT',{enabled:true,autoApprove:true});assert.equal(on.body.autoApprove,true);
+    assert.equal((await f.req('/admin/enrollment',(await f.login('maria')),'PUT',{enabled:true,autoApprove:false})).status,403,'solo administración cambia el modo');
+    const created=await f.req('/enrollment','','POST',f.signup('auto@example.com'));assert.equal(created.status,201);assert.equal(created.body.status,'approved');
+    const entry=await f.req('/login','','POST',{email:'auto@example.com',pin:'1234'});assert.equal(entry.status,200);assert.notEqual(entry.cookie,'');
+    assert.equal((await f.req('/bootstrap',entry.cookie)).status,200,'ve el barrio sin esperar');
+    assert.equal((await f.req('/admin/registrations',f.admin)).body.length,0,'no quedan pendientes');
+    assert.equal((await f.req('/enrollment','','POST',f.signup('auto@example.com'))).status,409,'no repite correos');
+    assert.equal((await f.req('/enrollment','','POST',f.signup('otra@example.com','99'))).status,422,'la casa tiene que existir');
+    await f.req('/admin/enrollment',f.admin,'PUT',{enabled:true,autoApprove:false});
+    const manual=await f.req('/enrollment','','POST',f.signup('manual@example.com'));assert.equal(manual.body.status,'pending');
+    await f.req('/admin/enrollment',f.admin,'PUT',{enabled:false});
+    assert.equal((await f.req('/enrollment','','POST',f.signup('cerrado@example.com'))).status,404,'con el enlace cerrado no entra nadie');
+  }finally{await f.close();}
+});
