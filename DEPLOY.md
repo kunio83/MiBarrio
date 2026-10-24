@@ -244,3 +244,45 @@ Además del arranque en frío, `src/ota.ts` aplica el paquete descargado cuando 
 ### Navegación y botón atrás (interfaz 27)
 
 Las pantallas forman una pila con Inicio abajo (`stack` en `MemberApp`). Las cuatro pestañas inferiores reemplazan la pila; las demás pantallas se apilan sobre la de origen, y la barra superior dice adónde vuelve («← Cuenta», «← Avisos»). Una sola regla, `goBack`, atiende la barra, el botón atrás de Android (`@capacitor/app` `backButton`) y el gesto atrás del navegador o iPhone (una entrada de historial de guarda mientras no se está en Inicio): primero cierra la hoja abierta, después vuelve a la pantalla anterior y, en Inicio, minimiza la app en Android para que sigan llegando las alarmas. Una alarma entrante no es una hoja: atrás nunca la descarta. Los `popstate` sintéticos de enlaces y notificaciones se ignoran (`isTrusted`). Prueba: `pnpm navigation:check`.
+
+## Copias de seguridad (backup)
+
+Railway Hobby no permite crear backups del volumen (piden el plan Pro), así que las copias se guardan **fuera de Railway, en la VPS** del dueño (alias SSH `padelgo-vps`).
+
+- **Qué se copia:** la base SQLite completa (cuentas con PIN cifrado, casas, avisos, visitas, audios, fotos, novedades y la clave de los QR). Es una copia consistente hecha con `VACUUM INTO`.
+- **Cómo:** `GET /api/backup` (`server/backup-route.ts`). Solo funciona si existe la variable `BACKUP_TOKEN` en Railway y con esa llave como `Authorization: Bearer`. No acepta sesiones. Máximo una copia cada 10 minutos. Cada copia queda en la tabla `backup_log`.
+- **Cuándo:** todos los días a las 03:30 de Argentina (cron de root en la VPS: `30 6 * * * /opt/mibarrio-backup/backup.sh`, la VPS está en UTC).
+- **Dónde:** `/opt/mibarrio-backup/copias/` en la VPS, solo legible por root. Guarda 14 diarias, 8 semanales (domingos) y 6 mensuales (día 1), comprimidas con gzip. El registro está en `/opt/mibarrio-backup/backup.log`.
+- **Script:** versionado en `deploy/vps-backup/backup.sh`. La llave vive en `/opt/mibarrio-backup/config` (permiso 600) y en Railway; copia local privada en `data/vps-backup/config`.
+- **Control:** en la app, Cuenta → Administración muestra «Copia de seguridad al día» en verde, o en rojo si la última copia tiene más de 36 horas.
+
+Primera copia verificada el 24/10/2026: integridad ok, 33 casas, cuentas, avisos, visitas y clave QR presentes.
+
+### Revisar las copias
+
+```
+ssh padelgo-vps 'tail -5 /opt/mibarrio-backup/backup.log; ls -lh /opt/mibarrio-backup/copias/diarias | tail -3'
+```
+
+### Restaurar una copia
+
+Hacerlo en un momento sin uso: la app queda unos segundos sin servicio. **Este procedimiento todavía no se ejecutó en producción** (para no pisar datos reales); sí se descargó y abrió una copia real.
+
+1. Traer la copia y descomprimirla:
+   ```
+   scp padelgo-vps:/opt/mibarrio-backup/copias/diarias/<archivo>.sqlite.gz .
+   gzip -d <archivo>.sqlite.gz
+   ```
+2. Verificar que abre: `node -e "const {DatabaseSync}=require('node:sqlite');const db=new DatabaseSync('<archivo>.sqlite',{readOnly:true});console.log(db.prepare('PRAGMA integrity_check').get(), db.prepare('SELECT COUNT(*) n FROM members').get())"`
+3. Subirla al volumen reemplazando la base y borrar los archivos temporales de SQLite:
+   ```
+   railway volume files upload <archivo>.sqlite mibarrio.sqlite --overwrite
+   railway volume files delete mibarrio.sqlite-wal
+   railway volume files delete mibarrio.sqlite-shm
+   ```
+4. Reiniciar el servicio: `railway redeploy --service <serviceId> --environment <environmentId> -y` (ids en `data/railway-deployment.json`).
+5. Comprobar `/api/status` y entrar a la app.
+
+### Cambiar la llave de backup
+
+Generar una nueva, cargarla en Railway (`railway variable set BACKUP_TOKEN=...`) y en `/opt/mibarrio-backup/config` de la VPS, y guardar la copia local en `data/vps-backup/config`. La skill `mibarrio-ops` lo hace sin mostrar la llave.
