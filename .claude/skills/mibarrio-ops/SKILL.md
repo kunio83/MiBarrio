@@ -41,7 +41,10 @@ Audio and photo checks need `FFMPEG_PATH=.artifacts/audio-tools/package/ffmpeg.e
 
 - Check: `ssh padelgo-vps 'tail -5 /opt/mibarrio-backup/backup.log'`, or the card in Cuenta → Administración.
 - Run one now: `ssh padelgo-vps /opt/mibarrio-backup/backup.sh` (the route allows one copy every 10 minutes).
-- Restore: follow DEPLOY.md «Restaurar una copia» (upload with `railway volume files upload ... --overwrite`, delete `-wal`/`-shm`, `railway redeploy`). Do it only with the owner's explicit approval.
+- Restore: follow DEPLOY.md «Restaurar una copia». Volume file commands need an SSH key registered in the owner's Railway account (not registered; ask first). Do it only with the owner's explicit approval.
+- Wipe test activity without touching files: `server/maintenance.ts`, triggered once by `MIBARRIO_RESET_ACTIVITY=<new label>`; preview first with `node --import tsx .artifacts/reset-preview.mts <copy.sqlite>`; delete the variable afterwards (`railway variable delete` has no `--skip-deploys`).
+- Enrollment link (private): `data/enrollment-link.txt`; renew or close it in Cuenta → Administración.
+- Who can do what: `roleRows` in `src/tutorials.ts` (rendered at /tutoriales#perfiles and copied in DEPLOY.md). Update it when permissions change.
 
 ## Test push on the owner's phone
 

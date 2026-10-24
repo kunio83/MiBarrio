@@ -274,7 +274,8 @@ Hacerlo en un momento sin uso: la app queda unos segundos sin servicio. **Este p
    gzip -d <archivo>.sqlite.gz
    ```
 2. Verificar que abre: `node -e "const {DatabaseSync}=require('node:sqlite');const db=new DatabaseSync('<archivo>.sqlite',{readOnly:true});console.log(db.prepare('PRAGMA integrity_check').get(), db.prepare('SELECT COUNT(*) n FROM members').get())"`
-3. Subirla al volumen reemplazando la base y borrar los archivos temporales de SQLite:
+3. Requisito previo: las operaciones de archivos del volumen exigen una llave SSH registrada en la cuenta de Railway (`railway ssh keys add` o `railway ssh keys github`). No está registrada a propósito: es un cambio en la cuenta del dueño y hay que pedírselo.
+   Subir la copia al volumen reemplazando la base y borrar los archivos temporales de SQLite:
    ```
    railway volume files upload <archivo>.sqlite mibarrio.sqlite --overwrite
    railway volume files delete mibarrio.sqlite-wal
@@ -313,3 +314,14 @@ Fuente única: `roleColumns` y `roleRows` en `src/tutorials.ts`, que también se
 | Leer alertas privadas de otros | — | — | — | — |
 
 «Administración» es el dueño de MiBarrio (único administrador). «Administración del barrio» es la empresa administradora: rol `manager`.
+
+
+## Limpieza previa al lanzamiento
+
+El 24/10/2026 se borró toda la actividad de prueba antes de abrir la inscripción: 10 avisos con sus audios, recorridos y eventos, 1 visita, 2 invitaciones, las colas de notificaciones y correos, el registro de auditoría y 2 dispositivos sin sesión. Se conservaron las 2 cuentas del dueño (administrador y vecino de la casa 12), sus sesiones, el celular registrado, las 33 casas ubicadas, la configuración del barrio y la clave de los QR. No había sirenas guardadas. Antes se hizo un backup en la VPS (`mibarrio-2026-10-24T2237Z`).
+
+Cómo funciona (`server/maintenance.ts`): al arrancar, si existe la variable `MIBARRIO_RESET_ACTIVITY=<etiqueta>`, el servidor borra la actividad dentro de una transacción, registra la etiqueta en `app_secrets` y nunca repite la misma etiqueta. Se eligió así porque reemplazar el archivo de la base con el servidor andando puede corromperla y el acceso a archivos del volumen exige llaves SSH. Para repetirlo: backup en la VPS, vista previa sobre esa copia con `.artifacts/reset-preview.mts`, cargar la variable con una etiqueta nueva, comprobar el log («Actividad de prueba borrada») y borrar la variable (`railway variable delete`, sin `--skip-deploys`, que esa orden no acepta).
+
+## Inscripción abierta
+
+El 24/10/2026 se abrió la inscripción del barrio. El enlace vence el 23/11/2026 y está guardado en `data/enrollment-link.txt` (privado). Se renueva o cierra en Cuenta → Administración. El tutorial para mandar al grupo es https://kunio83.github.io/MiBarrio/tutoriales/empezar y la tabla de perfiles está en https://kunio83.github.io/MiBarrio/tutoriales#perfiles.
