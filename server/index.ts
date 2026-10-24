@@ -8,6 +8,7 @@ import { pushProvider } from './push-provider.js';
 import { bootstrapAdmin } from './bootstrap-admin.js';
 import { emailProvider } from './email-provider.js';
 import { EmailNotifications } from './email-notifications.js';
+import { resetActivity } from './maintenance.js';
 
 const demo = process.argv.includes('--demo');
 const host = process.env.HOST ?? '127.0.0.1';
@@ -16,6 +17,8 @@ if (demo && process.env.NODE_ENV === 'production') throw new Error('El modo de p
 const dataDir = resolve(process.env.DATA_DIR ?? 'data');
 mkdirSync(dataDir, { recursive: true });
 const store = new Store(resolve(dataDir, demo ? 'pilot.sqlite' : 'mibarrio.sqlite'), demo);
+const reset = resetActivity(store, process.env.MIBARRIO_RESET_ACTIVITY);
+if (reset) console.log('Actividad de prueba borrada:', JSON.stringify(reset));
 const publicOrigin = process.env.APP_ORIGIN ? new URL(process.env.APP_ORIGIN).origin : undefined;
 if (!['127.0.0.1', 'localhost', '::1'].includes(host) && !publicOrigin?.startsWith('https://')) throw new Error('Para exponer el servidor, configurá APP_ORIGIN con la URL HTTPS pública.');
 if (!demo && (process.env.ADMIN_EMAIL || process.env.ADMIN_PIN)) {
