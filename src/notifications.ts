@@ -58,7 +58,11 @@ export async function disablePush(user: string) {
 }
 export async function nativePushListeners() {
   if (!nativePush() || !nativePushConfigured()) return () => {};
-  const received = await PushNotifications.addListener('pushNotificationReceived', () => window.dispatchEvent(new Event('mibarrio-push')));
+  // With the app on screen Android does not show the notification itself, so the app announces it.
+  const received = await PushNotifications.addListener('pushNotificationReceived', notification => {
+    window.dispatchEvent(new CustomEvent('mibarrio-push-visible', { detail: { title: notification.title ?? 'MiBarrio', body: notification.body ?? '' } }));
+    window.dispatchEvent(new Event('mibarrio-push'));
+  });
   const action = await PushNotifications.addListener('pushNotificationActionPerformed', result => {
     const url = String(result.notification.data?.url ?? '/app');
     if (!/^\/app(?:\?|$)/.test(url)) return;

@@ -168,6 +168,10 @@ function MemberApp({ scanToken }: { scanToken: string | null }) {
     return () => { document.removeEventListener('pointerdown', unlock); document.removeEventListener('pointerup', unlock); document.removeEventListener('keydown', unlock); };
   }, [data?.user.id]);
   useEffect(() => { const userId = data?.user.id; if (userId && optedIn(userId)) void api<PushConfig>('/notifications/config').then(config => enablePush(config, userId, false)).catch(e => setMessage(`Notificaciones: ${e.message}`)); }, [data?.user.id]);
+  useEffect(() => {
+    const show = (event: Event) => { const { title, body } = (event as CustomEvent<{ title: string; body: string }>).detail; setMessage(`🔔 ${title}${body ? ` · ${body}` : ''}`); };
+    window.addEventListener('mibarrio-push-visible', show); return () => window.removeEventListener('mibarrio-push-visible', show);
+  }, []);
   useEffect(() => { const update = () => void refresh(); window.addEventListener('mibarrio-push', update); window.addEventListener('mibarrio-open-notification', update); return () => { window.removeEventListener('mibarrio-push', update); window.removeEventListener('mibarrio-open-notification', update); }; }, [refresh]);
   useEffect(() => {
     if (!data) return;

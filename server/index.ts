@@ -22,7 +22,7 @@ if (!demo && (process.env.ADMIN_EMAIL || process.env.ADMIN_PIN)) {
   if (bootstrapAdmin(store, { email: process.env.ADMIN_EMAIL, pin: process.env.ADMIN_PIN, name: process.env.ADMIN_NAME ?? 'Administración' })) console.log('Primera cuenta administradora creada.');
   delete process.env.ADMIN_PIN;
 }
-const notifications = new Notifications(store, pushProvider());
+const notifications = new Notifications(store, pushProvider(), { testDelayMs: 10000 });
 const emailNotifications = new EmailNotifications(store, emailProvider(), publicOrigin, Number(process.env.EMAIL_DAILY_LIMIT ?? 300));
 const app = createApp(store, { demo, name: process.env.APP_NAME ?? 'MiBarrio', publicOrigin, secureCookie: publicOrigin?.startsWith('https://'), notifications, emailNotifications, releaseDir: resolve(dataDir, 'releases'), apkUploadToken: process.env.APK_UPLOAD_TOKEN });
 app.get('/sw.js', (_req, res) => { res.set('Cache-Control', 'no-cache'); res.sendFile(resolve('dist/sw.js')); });

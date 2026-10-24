@@ -14,7 +14,9 @@ export function validPushEndpoint(endpoint: string) {
 export class Notifications {
   private timer?: ReturnType<typeof setInterval>;
   private running = false;
-  constructor(readonly store: Store, readonly sender: PushSender) { store.notificationsEnabled = sender.web || sender.android; }
+  // testDelayMs: a test notification is held back so the neighbor can lock the phone first. With the app open,
+  // Android does not show a notification, so an instant test looked like a failure even when it arrived.
+  constructor(readonly store: Store, readonly sender: PushSender, readonly options: { testDelayMs?: number } = {}) { store.notificationsEnabled = sender.web || sender.android; }
   ready() { return { web: this.sender.web, android: this.sender.android, publicKey: this.sender.publicKey }; }
   start() { if (!this.store.notificationsEnabled) return; const tick = () => void this.drain().catch(() => console.error('No se pudo procesar la cola push. Se reintentará.')); tick(); this.timer = setInterval(tick, 2000); }
   async stop() { clearInterval(this.timer); while (this.running) await new Promise(r => setTimeout(r, 50)); }
@@ -49,7 +51,7 @@ export class Notifications {
         if (!devices.length) { this.store.run("UPDATE push_events SET status='no_devices' WHERE id=?", id); return; }
         for (const device of devices) {
           if (!this.valid(event)) break;
-          this.store.run('INSERT OR IGNORE INTO push_deliveries (id,event_id,device_id,next_attempt_at) VALUES (?,?,?,?)', randomUUID(), id, String(device.id), now());
+          this.store.run('INSERT OR IGNORE INTO push_deliveries (id,event_id,device_id,next_attempt_at) VALUES (?,?,?,?)', randomUUID(), id, String(device.id), event.subject_type === 'test' && this.options.testDelayMs ? new Date(Date.now() + this.options.testDelayMs).toISOString() : now());
           const delivery = this.store.get('SELECT * FROM push_deliveries WHERE event_id=? AND device_id=?', id, String(device.id))!;
           if (delivery.status !== 'pending' || String(delivery.next_attempt_at) > now() || (delivery.lease_until && String(delivery.lease_until) > now())) continue;
           // Persistent lease permits recovery after a crash without two active workers claiming the same job.

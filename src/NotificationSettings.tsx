@@ -19,7 +19,8 @@ export function NotificationSettings({ userId }: { userId: string }) {
       <p>{enabled ? 'Te llegan aunque la app esté cerrada.' : 'Activalos para enterarte aunque la app esté cerrada.'}</p>
       {!available && <p className="notice compact">El servidor todavía no tiene configurado este canal.</p>}
       <button className={`button full ${enabled ? 'subtle' : 'primary'}`} disabled={busy || (!available && !enabled)} onClick={() => void work(() => enabled ? disablePush(userId) : enablePush(config!, userId), enabled ? 'Notificaciones desactivadas en este teléfono.' : 'Listo. Ahora enviate una prueba.')}><Smartphone size={20} />{busy ? 'Un momento…' : enabled ? 'Desactivar este dispositivo' : 'Activar notificaciones'}</button>
-      {enabled && <button className="button primary full" disabled={busy} onClick={() => void work(async () => { await api('/notifications/test', 'POST', { deviceId: deviceId() }); }, 'Prueba enviada. Cerrá la app y fijate si aparece el aviso.')}><Check size={20} />Enviar prueba</button>}
+      {enabled && <button className="button primary full" disabled={busy} onClick={() => void work(async () => { await api('/notifications/test', 'POST', { deviceId: deviceId() }); }, 'Bloqueá el teléfono ahora. En 10 segundos tiene que sonar y aparecer el aviso de MiBarrio.')}><Check size={20} />Enviar prueba</button>}
+      {enabled && <small>Tocá Enviar prueba y bloqueá el teléfono: a los 10 segundos tiene que sonar.</small>}
       {data?.test && <small>Última prueba: {testLabel}.</small>}
       {message && <p className="notice compact" role="status">{message}</p>}
     </div>

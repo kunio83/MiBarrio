@@ -132,3 +132,15 @@ test('cerrar sesión sigue cortando los avisos al instante', async () => {
   await incident(maria, 'panic', []); await service.drain();
   assert.ok(!sent.some(s => s.payload.recipientId === 'demo-martin'));
 });
+
+test('la prueba se demora para poder bloquear el teléfono; los avisos reales salen al instante', async () => {
+  const delayed = new Notifications(store, service.sender, { testDelayMs: 10000 });
+  const m = await as('maria'), martin = await as('martin'); const d = await device(m); await device(martin);
+  assert.equal((await req('/notifications/test', m, 'POST', { deviceId: d })).status, 202);
+  await delayed.drain(); assert.equal(sent.length, 0, 'todavía no salió');
+  store.run("UPDATE push_deliveries SET next_attempt_at=?", new Date(Date.now() - 1000).toISOString());
+  await delayed.drain(); assert.equal(sent.length, 1, 'sale cuando se cumple la demora');
+  await incident(m); await delayed.drain();
+  assert.ok(sent.some(s => s.payload.recipientId === 'demo-martin'), 'una alerta real no espera');
+  await delayed.stop();
+});
