@@ -304,6 +304,30 @@ export function createApp(store: Store, options: { demo?: boolean; name?: string
     });
     res.json({ ok: true });
   });
+  // Delete an account for good (wrong enrollment, a test account) so its email can enroll again.
+  // Accounts with history (alerts, visits, notices, actions) are only deactivated, to keep records intact.
+  app.delete('/api/admin/members/:id', (req, res) => {
+    const u = admin(req); const id = String(req.params.id);
+    const row = store.get('SELECT role,email FROM members WHERE id=?', id);
+    if (!row) fail(404, 'Cuenta no disponible.');
+    if (id === u.id || row!.role === 'admin') fail(422, 'No se puede borrar una cuenta de administración.');
+    const history = [
+      'SELECT 1 FROM incidents WHERE creator_id=?1 OR claimed_by=?1', 'SELECT 1 FROM participants WHERE member_id=?1', 'SELECT 1 FROM incident_events WHERE actor_id=?1',
+      'SELECT 1 FROM visits WHERE host_id=?1 OR entered_by=?1 OR exited_by=?1', 'SELECT 1 FROM visit_events WHERE actor_id=?1',
+      'SELECT 1 FROM neighborhood_notices WHERE author_id=?1 OR updated_by=?1', 'SELECT 1 FROM invitations WHERE created_by=?1', 'SELECT 1 FROM registration_requests WHERE reviewed_by=?1',
+    ].some(sql => store.get(sql + ' LIMIT 1', id));
+    if (history) fail(409, 'Esta cuenta tiene historial en el barrio. Dala de baja en lugar de borrarla.');
+    store.transaction(() => {
+      for (const sql of ['DELETE FROM push_deliveries WHERE event_id IN (SELECT id FROM push_events WHERE recipient_id=?)', 'DELETE FROM push_events WHERE recipient_id=?', 'DELETE FROM email_jobs WHERE recipient_id=?', 'DELETE FROM outbox WHERE recipient_id=?',
+        'DELETE FROM push_devices WHERE member_id=?', 'DELETE FROM sessions WHERE member_id=?', 'DELETE FROM email_preferences WHERE member_id=?', 'DELETE FROM contacts WHERE member_id=?1 OR contact_id=?1',
+        'DELETE FROM sirens WHERE owner_id=?', 'DELETE FROM notice_reads WHERE member_id=?', 'DELETE FROM notice_recipients WHERE member_id=?', 'DELETE FROM audit WHERE actor_id=?']) store.run(sql, id);
+      store.run('DELETE FROM registration_requests WHERE email=?', String(row!.email));
+      store.run('DELETE FROM login_limits WHERE account_hash=?', tokenHash(String(row!.email)));
+      store.run('DELETE FROM members WHERE id=?', id);
+      store.audit(u.id, 'member_deleted', id);
+    });
+    res.json({ ok: true });
+  });
   app.patch('/api/admin/members/:id', (req, res) => {
     const u = admin(req); const id = String(req.params.id); const { active, house } = z.object({ active: z.boolean().optional(), house: text(40).optional() }).strict().refine(b => b.active !== undefined || b.house !== undefined).parse(req.body);
     if (house !== undefined && !store.get('SELECT code FROM houses WHERE code=?', house)) fail(422, 'Elegí una casa del padrón.');

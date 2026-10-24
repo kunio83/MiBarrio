@@ -112,3 +112,20 @@ test('administración restablece el PIN sin cerrar las sesiones del vecino', asy
   assert.equal((await req('/login', '', 'POST', { email: 'demo-maria@example.invalid', pin: '4321' })).status, 200, 'el PIN nuevo funciona y quita el bloqueo');
   assert.equal((await req('/bootstrap', maria)).status, 200, 'su sesión anterior sigue activa');
 });
+
+test('borrar cuenta: solo sin historial, nunca administración, y el correo puede volver a inscribirse', async () => {
+  const admin = await as('admin'), maria = await as('maria');
+  assert.equal((await req('/admin/members/demo-clara', maria, 'DELETE')).status, 403);
+  assert.equal((await req('/admin/members/demo-admin', admin, 'DELETE')).status, 422);
+  assert.equal((await req('/incidents', maria, 'POST', { kind: 'panic', recipients: [], requestKey: randomUUID(), note: '' })).status, 201);
+  assert.equal((await req('/admin/members/demo-maria', admin, 'DELETE')).status, 409, 'con historial se da de baja');
+  const invite = await req('/admin/invitations', admin, 'POST', { name: 'Vecina de prueba', house: '18', role: 'resident' });
+  const reg = await req('/register', '', 'POST', { token: invite.body.token, email: 'repetida@example.invalid', emailConfirmation: 'repetida@example.invalid', pin: '1357' });
+  assert.equal(reg.status, 200);
+  const id = String(store.get('SELECT id FROM members WHERE email=?', 'repetida@example.invalid')!.id);
+  assert.equal((await req(`/admin/members/${id}`, admin, 'DELETE')).status, 200);
+  assert.equal(store.get('SELECT id FROM members WHERE id=?', id), undefined);
+  assert.equal((await req('/bootstrap', reg.cookie)).status, 401, 'su sesión deja de valer');
+  const again = await req('/admin/invitations', admin, 'POST', { name: 'Vecina de prueba', house: '18', role: 'resident' });
+  assert.equal((await req('/register', '', 'POST', { token: again.body.token, email: 'repetida@example.invalid', emailConfirmation: 'repetida@example.invalid', pin: '2468' })).status, 200, 'el mismo correo vuelve a inscribirse');
+});
