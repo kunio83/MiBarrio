@@ -28,6 +28,6 @@ export interface Visit {
 export interface VisitPage { items: Visit[]; nextCursor: string | null }
 export interface GuestPass { state: VisitState; startsAt: string; endsAt: string }
 export interface Bootstrap {
-  user: Member; members: Member[]; contacts: string[]; incidents: Incident[]; sirens: Siren[]; houses: House[]; pendingVisits: number;
+  user: Member; members: Member[]; contacts: string[]; incidents: Incident[]; sirens: Siren[]; houses: House[]; pendingVisits: number; unreadNotices: number;
   config: { name: string; location: string; mapCenter: { lat: number; lng: number }; expectedHouses: number | null; demo: boolean; pushReady: boolean; hardwareReady: false; serviceMode: 'local-pilot' | 'online' };
 }

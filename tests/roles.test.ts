@@ -129,3 +129,18 @@ test('borrar cuenta: solo sin historial, nunca administración, y el correo pued
   const again = await req('/admin/invitations', admin, 'POST', { name: 'Vecina de prueba', house: '18', role: 'resident' });
   assert.equal((await req('/register', '', 'POST', { token: again.body.token, email: 'repetida@example.invalid', emailConfirmation: 'repetida@example.invalid', pin: '2468' })).status, 200, 'el mismo correo vuelve a inscribirse');
 });
+
+test('Novedades sin leer: cuenta los avisos para cada uno y baja al confirmar lectura', async () => {
+  const { cookie: m } = await manager(), porter = await as('porteria'), maria = await as('maria'), martin = await as('martin');
+  const unread = async (c: string) => (await req('/bootstrap', c)).body.unreadNotices;
+  const house = await req('/neighborhood-notices', porter, 'POST', notice('porter'));
+  assert.equal(house.status, 201);
+  assert.equal(await unread(maria), 1, 'la casa 12 ve el paquete');
+  assert.equal(await unread(martin), 0, 'otra casa no');
+  assert.equal(await unread(m), 0, 'la administración del barrio no ve mensajes privados de una casa');
+  assert.equal(await unread(porter), 0, 'quien lo envió no lo cuenta');
+  await req(`/neighborhood-notices/${house.body.id}/read`, maria, 'POST');
+  assert.equal(await unread(maria), 0);
+  assert.equal((await req('/neighborhood-notices', maria, 'POST', notice('report'))).status, 201);
+  assert.equal(await unread(m), 1, 'el problema reportado le cuenta a la administración del barrio');
+});

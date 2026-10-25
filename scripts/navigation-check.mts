@@ -31,11 +31,10 @@ try {
   assert.match(await selectedTab(), /Cuenta/);
   await androidBack(); await heading(page, 'Mi cuenta');
   await androidBack(); await heading(page, /Hola, María/);
-  // Avisos → Novedades: the back bar returns to Avisos, not to Cuenta.
-  await tab('Avisos'); await heading(page, 'Avisos');
-  await page.getByRole('button', { name: /Novedades del barrio/ }).click(); await heading(page, 'Novedades');
-  assert.match(await selectedTab(), /Avisos/);
-  await page.getByRole('button', { name: 'Volver a Avisos' }).click(); await heading(page, 'Avisos');
+  // Novedades is its own bottom tab: back from it returns to Inicio.
+  await tab('Novedades'); await heading(page, 'Novedades');
+  assert.match(await selectedTab(), /Novedades/);
+  await androidBack(); await heading(page, /Hola, María/);
   // Browser / iPhone back gesture: Cuenta → Mis vecinos → back → Cuenta → back → Inicio.
   await tab('Cuenta'); await page.getByRole('button', { name: 'Vecinos y contactos' }).click(); await heading(page, 'Mis vecinos');
   await page.goBack(); await heading(page, 'Mi cuenta');

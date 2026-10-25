@@ -7,7 +7,7 @@ import { BackupStatus } from './BackupStatus';
 import { otaAppReady, setOtaBlocker } from './ota';
 import { IncidentAudio } from './IncidentAudio';
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowDownLeft, ArrowLeft, ArrowRight, Bell, Check, ChevronRight, Clock3, DoorOpen, HandHeart, House, LogOut, MapPin, Navigation, Newspaper, Plus, Radio, ShieldCheck, Siren as SirenIcon, Users, UserRound, Wifi, WifiOff, X } from 'lucide-react';
+import { ArrowDownLeft, ArrowLeft, ArrowRight, Mail, Bell, Check, ChevronRight, Clock3, DoorOpen, HandHeart, House, LogOut, MapPin, Navigation, Newspaper, Plus, Radio, ShieldCheck, Siren as SirenIcon, Users, UserRound, Wifi, WifiOff, X } from 'lucide-react';
 import type { Bootstrap, Incident, IncidentKind, Member, Siren, House as HouseRecord } from '../shared/types';
 import { api, ApiError, applicationOrigin } from './api';
 import { getPosition, watchPosition } from './location';
@@ -106,7 +106,7 @@ function Neighborhood() {
 
 type Tab = 'home' | 'activity' | 'visits' | 'neighbors' | 'account' | 'sirens' | 'admin' | 'setup' | 'notifications' | 'news';
 // The four bottom tabs. Every other screen is opened on top of the screen it came from.
-const bottomTabs: Tab[] = ['home', 'activity', 'visits', 'account'];
+const bottomTabs: Tab[] = ['home', 'activity', 'news', 'visits', 'account'];
 const screenNames: Record<Tab, string> = { home: 'Inicio', activity: 'Avisos', visits: 'Visitas', account: 'Cuenta', neighbors: 'Mis vecinos', sirens: 'Mi sirena', admin: 'Administración', setup: 'Barrio y casas', notifications: 'Notificaciones', news: 'Novedades' };
 type Dialog = { kind: 'panic' | 'alert' | 'house' | 'contacts' | 'siren' | 'invite' | 'incident'; id?: string } | null;
 export function App() {
@@ -134,6 +134,7 @@ function MemberApp({ scanToken }: { scanToken: string | null }) {
   const setTab = useCallback((next: Tab) => setStack(next === 'home' ? ['home'] : ['home', next]), []);
   const [message, setMessage] = useState(''); const [busy, setBusy] = useState(false);
   const [newsKind,setNewsKind] = useState<'porter'|'community'|'report'>('porter');
+  const [newsForm, setNewsForm] = useState(0);
   const [trackingId, setTrackingId] = useState<string | null>(null);
   // Never auto-apply an update while this phone is sharing its location live.
   useEffect(() => { setOtaBlocker(() => trackingId !== null); }, [trackingId]);
@@ -269,6 +270,7 @@ function MemberApp({ scanToken }: { scanToken: string | null }) {
   const nav: { id: Tab; label: string; icon: ReactNode }[] = [
     { id: 'home', label: 'Inicio', icon: <House size={23} /> },
     { id: 'activity', label: 'Avisos', icon: <Bell size={23} /> },
+    { id: 'news', label: 'Novedades', icon: <Mail size={23} /> },
     { id: 'visits', label: 'Visitas', icon: <DoorOpen size={23} /> },
     { id: 'account', label: 'Cuenta', icon: <UserRound size={23} /> },
   ];
@@ -297,6 +299,7 @@ function MemberApp({ scanToken }: { scanToken: string | null }) {
             <button className="action-tile tone-amber" disabled={busy || !online} onClick={() => setDialog({ kind: 'alert' })}>
               <span className="tile-icon"><Bell size={26} /></span><span><strong>{user.role === 'porter' ? 'Aviso al barrio' : 'Alerta privada'}</strong><small>{user.role === 'porter' ? 'Llega a todos los vecinos' : 'Vos elegís quién la recibe'}</small></span><ChevronRight size={24} />
             </button>
+            {user.role === 'porter' && <button className="action-tile tone-blue" disabled={busy || !online} onClick={() => { setNewsKind('porter'); setNewsForm(n => n + 1); changeTab('news'); }}><span className="tile-icon"><Mail size={26} /></span><span><strong>Avisar a una casa</strong><small>Paquetes, visitas esperando, mensajes</small></span><ChevronRight size={24} /></button>}
             {!staffWithoutHouse(user) && <button className="action-tile tone-violet" disabled={busy || !online} onClick={() => setDialog({ kind: 'house' })}><span className="tile-icon"><House size={26} /></span><span><strong>Mi casa</strong><small>Solo quienes viven con vos</small></span><ChevronRight size={24} /></button>}
           </div>}
         </section>}
@@ -304,7 +307,6 @@ function MemberApp({ scanToken }: { scanToken: string | null }) {
           <section className="profile-card"><Avatar user={user} /><div><strong>{user.name}</strong><span className="chip">{roleLabel(user)}</span></div></section>
           <nav className="menu-list" aria-label="Opciones de mi cuenta">
             <MenuLink tone="blue" icon={<Bell size={24} />} label="Notificaciones" onClick={() => changeTab('notifications')} />
-            <MenuLink tone="green" icon={<Newspaper size={24} />} label="Novedades del barrio" onClick={() => changeTab('news')} />
             <MenuLink tone="amber" icon={<Users size={24} />} label="Vecinos y contactos" onClick={() => changeTab('neighbors')} />
             {!staffWithoutHouse(user) && <MenuLink tone="red" icon={<Radio size={24} />} label="Mi sirena" onClick={() => changeTab('sirens')} />}
           </nav>
@@ -315,12 +317,11 @@ function MemberApp({ scanToken }: { scanToken: string | null }) {
           <AndroidUpdates account />
           <nav className="menu-list" aria-label="Sesión"><MenuLink tone="grey" icon={<LogOut size={24} />} label="Cerrar sesión" disabled={busy} chevron={false} onClick={() => void perform(async () => { await api('/logout', 'POST'); setData(null); setDialog(null); setTrackingId(null); setTab('home'); })} /></nav></>}
         {tab === 'visits' && <VisitsPanel key={user.id} user={user} onUpdated={refresh} scanToken={scanToken} onScanHandled={scanHandled} />}
-        {tab === 'news' && <NeighborhoodNews key={user.id} data={data} initialKind={newsKind} />}
+        {tab === 'news' && <NeighborhoodNews key={`${user.id}-${newsForm}`} data={data} initialKind={newsKind} openForm={newsForm > 0} />}
         {tab === 'notifications' && <NotificationSettings userId={user.id} />}
         {tab === 'setup' && user.role === 'admin' && <NeighborhoodSetup data={data} onSaved={refresh} />}
         {tab === 'activity' && <><h1 className="screen-title">{user.role === 'porter' ? 'Avisos para portería' : 'Avisos'}</h1>
           <div className="stat-row"><div className="stat-tile tone-amber"><strong>{active.length}</strong><span>{active.length === 1 ? 'Activo' : 'Activos'}</span></div><div className="stat-tile tone-green"><strong>{data.incidents.filter(i => !isActive(i)).length}</strong><span>Terminados</span></div></div>
-          <button className="action-tile tone-blue" onClick={() => changeTab('news')}><span className="tile-icon"><Newspaper size={26} /></span><span><strong>Novedades del barrio</strong><small>Portería, avisos y problemas</small></span><ChevronRight size={24} /></button>
           <h2 className="group-title">Pedidos de ayuda</h2>
           <div className="incident-list">{data.incidents.length ? data.incidents.map(i => <IncidentRow key={i.id} incident={i} onClick={() => setDialog({ kind: 'incident', id: i.id })} />) : <div className="empty-state surface"><Bell size={36} /><h3>No hay avisos</h3><p>Acá vas a ver los pedidos de ayuda.</p></div>}</div></>}
         {tab === 'neighbors' && <><PageHeading title="Mis vecinos" description={user.role === 'porter' ? 'Tus avisos llegan a todo el barrio.' : 'Marcá a tus vecinos de confianza.'} /><div className="section-heading neighbors-heading"><span className="chip">{data.members.filter(m => m.id !== user.id).length} vecinos activos</span>{!staffWithoutHouse(user) && <button className="button primary" disabled={!online} onClick={() => setDialog({ kind: 'contacts' })}>Editar contactos<Plus size={17} /></button>}</div>{data.houses.length > 0 && <details className="neighborhood-map"><summary>Casas del barrio · {data.houses.length}</summary><HouseMap houses={data.houses} onSelect={h => { const url = houseMapUrl(h); if (url) window.open(url, '_blank', 'noopener,noreferrer'); }} /></details>}<div className="neighbor-grid">{data.members.filter(m => m.id !== user.id).map(m => <div className="surface neighbor-card" key={m.id}><Avatar user={m} /><div><h3>{m.name}</h3><p>{roleLabel(m)}</p>{data.contacts.includes(m.id) && <span className="trust-label"><Check size={13} />En tu círculo</span>}{m.role === 'porter' && <small>No es servicio de seguridad.</small>}</div></div>)}</div></>}
@@ -329,7 +330,7 @@ function MemberApp({ scanToken }: { scanToken: string | null }) {
 
       </main>
     </div>
-    <nav className="bottom-tabs" aria-label="Navegación principal">{nav.map(n => <button key={n.id} className={(section === n.id) ? 'selected' : ''} aria-current={(section === n.id) ? 'page' : undefined} onClick={() => changeTab(n.id)}><span className="tab-icon">{n.icon}{((n.id === 'activity' && active.length > 0) || (n.id === 'visits' && data.pendingVisits > 0)) && <span className="tab-badge">{n.id === 'visits' ? data.pendingVisits : active.length}</span>}</span><span>{n.label}</span></button>)}</nav>
+    <nav className="bottom-tabs" aria-label="Navegación principal">{nav.map(n => <button key={n.id} className={(section === n.id) ? 'selected' : ''} aria-current={(section === n.id) ? 'page' : undefined} onClick={() => changeTab(n.id)}><span className="tab-icon">{n.icon}{((n.id === 'activity' && active.length > 0) || (n.id === 'visits' && data.pendingVisits > 0) || (n.id === 'news' && data.unreadNotices > 0)) && <span className="tab-badge">{n.id === 'visits' ? data.pendingVisits : n.id === 'news' ? data.unreadNotices : active.length}</span>}</span><span>{n.label}</span></button>)}</nav>
     {dialog?.kind === 'panic' || dialog?.kind === 'alert' || dialog?.kind === 'house' ? <EmitDialog audience={dialog.kind === 'house' ? 'house' : 'private'} kind={dialog.kind === 'house' ? 'alert' : dialog.kind} data={data} busy={busy} onClose={() => { if (!busy) setDialog(null); }} onEmit={emit} /> : null}
     {dialog?.kind === 'contacts' && !staffWithoutHouse(user) && <ContactsDialog data={data} busy={busy} onClose={() => setDialog(null)} onSave={async ids => { if (await perform(() => api('/contacts', 'PUT', { ids }), 'Tu círculo se actualizó.')) setDialog(null); }} />}
     {dialog?.kind === 'siren' && <SirenDialog busy={busy} onClose={() => setDialog(null)} onSave={async (label, model) => { if (await perform(() => api('/sirens', 'POST', { label, model }), 'Equipo registrado. Falta validar y conectar el hardware.')) setDialog(null); }} />}

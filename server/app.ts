@@ -132,7 +132,10 @@ export function createApp(store: Store, options: { demo?: boolean; name?: string
     const u = user(req);
     const neighborhood = store.get('SELECT * FROM neighborhood WHERE id=1');
     res.json({ user: u, members: store.members(), contacts: ['porter', 'manager'].includes(u.role) ? [] : store.all('SELECT contact_id FROM contacts WHERE member_id=?', u.id).map(r => String(r.contact_id)),
-      incidents: store.incidents(u), sirens: store.sirens(u), houses: store.houses(), pendingVisits: Number(store.get("SELECT COUNT(*) AS n FROM visits v JOIN members m ON m.id=v.host_id WHERE v.status='pending' AND v.ends_at>? AND m.active=1 AND (? IN ('porter','admin') OR v.host_id=?)", now(), u.role, u.id)?.n ?? 0),
+      incidents: store.incidents(u), sirens: store.sirens(u), houses: store.houses(), unreadNotices: Number(store.get(`SELECT COUNT(*) AS n FROM neighborhood_notices n WHERE n.status NOT IN ('archived','resolved') AND n.author_id<>?1
+        AND NOT EXISTS (SELECT 1 FROM notice_reads r WHERE r.notice_id=n.id AND r.member_id=?1)
+        AND ((n.kind='porter' AND EXISTS (SELECT 1 FROM notice_recipients p WHERE p.notice_id=n.id AND p.member_id=?1)) OR n.kind='community' OR (n.kind='report' AND ?2 IN ('manager','admin')))`, u.id, u.role)?.n ?? 0),
+      pendingVisits: Number(store.get("SELECT COUNT(*) AS n FROM visits v JOIN members m ON m.id=v.host_id WHERE v.status='pending' AND v.ends_at>? AND m.active=1 AND (? IN ('porter','admin') OR v.host_id=?)", now(), u.role, u.id)?.n ?? 0),
       config: { name: neighborhood ? String(neighborhood.name) : options.name ?? 'MiBarrio', location: neighborhood ? String(neighborhood.location) : 'Carlos Spegazzini, Ezeiza', mapCenter: { lat: neighborhood?.center_lat == null ? -34.927686 : Number(neighborhood.center_lat), lng: neighborhood?.center_lng == null ? -58.607191 : Number(neighborhood.center_lng) }, expectedHouses: neighborhood?.expected_houses == null ? null : Number(neighborhood.expected_houses), demo, pushReady: store.notificationsEnabled, hardwareReady: false, serviceMode: options.publicOrigin ? 'online' : 'local-pilot' } });
   });
   app.put('/api/contacts', (req, res) => {

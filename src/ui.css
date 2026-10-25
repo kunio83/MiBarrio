@@ -254,3 +254,9 @@ label { color: var(--ink); }
 .visit-search input, .visit-search input:focus { border: 0; box-shadow: none; outline: none; }
 .back-bar { display: inline-flex; align-items: center; gap: 8px; min-height: 52px; margin: 6px 0 0; padding: 0 6px 0 2px; background: transparent; color: var(--brand-dark); font-size: 1.15rem; font-weight: 800; border-radius: 12px; }
 .back-bar:active { background: #d6eadc; }
+/* Bottom bar: as many equal columns as tabs (4 or 5 depending on the role), labels on one line. */
+.bottom-tabs { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding-inline: max(4px, calc((100vw - 620px) / 2)); }
+.bottom-tabs > button { padding-inline: 0; min-width: 0; }
+.bottom-tabs > button > span:last-child { font-size: .7778rem; letter-spacing: -.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; max-width: 100%; }
+.bottom-tabs .tab-icon { width: 48px; }
+@media (max-width: 360px) { .bottom-tabs > button > span:last-child { font-size: .7222rem; letter-spacing: -.4px; } }

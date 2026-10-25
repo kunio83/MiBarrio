@@ -50,7 +50,7 @@ try {
   await page.getByText('Permití el micrófono para enviar audio. La alarma ya está enviada.', { exact: true }).waitFor();
   assert.equal(store.incident(incident.id).status, 'open'); assert.equal(store.all('SELECT id FROM incident_audio').length, 2);
   await page.evaluate(() => (window as unknown as { restoreAudioPermission: () => void }).restoreAudioPermission());
-  await hold.focus(); await page.keyboard.down('Space'); await page.getByRole('button', { name: /Soltá para enviar/ }).waitFor(); await page.waitForTimeout(700); await page.keyboard.up('Space');
+  await hold.focus(); await page.keyboard.down('Space'); await page.getByRole('button', { name: /Soltá para enviar/ }).waitFor(); await page.waitForTimeout(1200); await page.keyboard.up('Space');
   await page.getByText('Audio enviado.', { exact: true }).waitFor(); assert.equal(store.all('SELECT id FROM incident_audio').length, 3);
   await post('/logout', {}); await post('/demo-login', { id: 'demo-martin' }); await page.goto(`${base}/app?incident=${incident.id}`);
   await page.getByRole('button', { name: 'Escuchar audio', exact: true }).first().waitFor(); assert.equal(await page.locator('.audio-hold').count(), 0); assert.equal(await page.locator('audio').count(), 0);
