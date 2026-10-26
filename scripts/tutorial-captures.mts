@@ -42,7 +42,7 @@ try {
   }
   const verifyOnly = process.argv.includes('--verify-site');
   if (!verifyOnly) {
-    await page.goto(`${base}/app`); await page.getByRole('heading', { name: 'Entrá a tu barrio' }).waitFor(); await shot('acceso');
+    await page.goto(`${base}/app`); await page.getByRole('heading', { name: 'Entrá a tu barrio' }).waitFor(); // 'acceso' comes from pin-check: the real login, without demo accounts.
     await login('admin');
     const invitation = await context.request.post(`${base}/api/admin/invitations`, { headers: { 'X-MiBarrio': '1' }, data: { name: 'Lucía · ejemplo', house: '12', role: 'resident' } }); assert(invitation.ok());
     const invite = await invitation.json();
