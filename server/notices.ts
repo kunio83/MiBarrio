@@ -15,6 +15,10 @@ export async function cleanNoticePhoto(data:string){
 }
 const canPublishNotice=(u:Member,kind:string)=>publishRule(u.role,kind),canUpdateNotice=(u:Member,kind:string)=>updateRule(u.role,kind),gate=seesHouseMessages;
 export function canReadNotice(store:Store,id:string,user:Member){const row=store.get('SELECT kind FROM neighborhood_notices WHERE id=?',id);return !!row && (row.kind!=='porter'||gate(user.role)||!!store.get('SELECT notice_id FROM notice_recipients WHERE notice_id=? AND member_id=?',id,user.id));}
+// Only someone the notice is for confirms it: never its author, and a house message only that house.
+function canConfirmNotice(store:Store,row:Record<string,unknown>,user:Member){return row.author_id!==user.id&&(row.kind!=='porter'||!!store.get('SELECT notice_id FROM notice_recipients WHERE notice_id=? AND member_id=?',String(row.id),user.id));}
+// Reads that count: the house for its messages, anyone but the author otherwise.
+const countedReads="FROM notice_reads r JOIN members m ON m.id=r.member_id WHERE r.notice_id=?1 AND r.member_id<>?2 AND (?3<>'porter' OR EXISTS(SELECT 1 FROM notice_recipients p WHERE p.notice_id=r.notice_id AND p.member_id=r.member_id))";
 export function registerNotices(app:Express,store:Store,user:(r:Request)=>Member,fail:(s:number,m:string)=>never){
  const access=(req:Request)=>{const u=user(req),id=String(req.params.id);if(!canReadNotice(store,id,u))fail(404,'Novedad no disponible.');return{u,id,row:store.get('SELECT * FROM neighborhood_notices WHERE id=?',id)!};};
  const converting=new Set<string>();
@@ -22,7 +26,9 @@ export function registerNotices(app:Express,store:Store,user:(r:Request)=>Member
  app.get('/api/neighborhood-notices',(req,res)=>{
  const u=user(req),q=z.object({kind:z.enum(['porter','community','report']),cursor:z.string().max(80).optional()}).parse(req.query);
  const rows=store.all("SELECT n.*,m.name,m.house AS author_house FROM neighborhood_notices n JOIN members m ON m.id=n.author_id WHERE n.kind=? AND (? IS NULL OR n.created_at||n.id<?) AND (n.kind!='porter' OR ? IN ('porter','admin') OR EXISTS(SELECT 1 FROM notice_recipients p WHERE p.notice_id=n.id AND p.member_id=?)) ORDER BY n.created_at DESC,n.id DESC LIMIT 51",q.kind,q.cursor??null,q.cursor??null,u.role,u.id);
- const more=rows.length>50,items=rows.slice(0,50).map(r=>({id:String(r.id),kind:r.kind,category:r.category,title:r.title,body:r.body,house:r.house,...(u.role==='manager'&&r.kind==='report'?{author:r.author_house?'Casa '+r.author_house:'Un vecino',authorId:null}:{author:r.name,authorId:r.author_id}),createdAt:r.created_at,updatedAt:r.updated_at,status:r.status,lat:r.lat,lng:r.lng,hasPhoto:!!r.photo_base64,read:!!store.get('SELECT notice_id FROM notice_reads WHERE notice_id=? AND member_id=?',String(r.id),u.id),readCount:Number(store.get('SELECT COUNT(*) n FROM notice_reads WHERE notice_id=?',String(r.id))?.n??0)}));
+ const more=rows.length>50,items=rows.slice(0,50).map(r=>({id:String(r.id),kind:r.kind,category:r.category,title:r.title,body:r.body,house:r.house,...(u.role==='manager'&&r.kind==='report'?{author:r.author_house?'Casa '+r.author_house:'Un vecino',authorId:null}:{author:r.name,authorId:r.author_id}),createdAt:r.created_at,updatedAt:r.updated_at,status:r.status,lat:r.lat,lng:r.lng,hasPhoto:!!r.photo_base64,read:!!store.get('SELECT notice_id FROM notice_reads WHERE notice_id=? AND member_id=?',String(r.id),u.id),readCount:Number(store.get('SELECT COUNT(*) n '+countedReads,String(r.id),String(r.author_id),String(r.kind))?.n??0),canConfirm:canConfirmNotice(store,r,u),
+ // Portería and admin see who in the house saw a message, so they know the package notice arrived.
+ ...(r.kind==='porter'&&seesHouseMessages(u.role)?{readers:store.all('SELECT m.name,r.created_at '+countedReads+' ORDER BY r.created_at',String(r.id),String(r.author_id),'porter').map(x=>({name:String(x.name),at:String(x.created_at)}))}:{})}));
  const last=rows[49];res.json({items,nextCursor:more?String(last.created_at)+String(last.id):null});
  });
  app.post('/api/neighborhood-notices',async(req,res)=>{
@@ -43,7 +49,7 @@ export function registerNotices(app:Express,store:Store,user:(r:Request)=>Member
  });res.status(201).json({id});
  });
  app.get('/api/neighborhood-notices/:id/photo',(req,res)=>{const{row}=access(req);if(!row.photo_base64)fail(404,'No hay foto.');res.json({mime:'image/jpeg',data:row.photo_base64});});
- app.post('/api/neighborhood-notices/:id/read',(req,res)=>{const{u,id}=access(req);store.run('INSERT OR IGNORE INTO notice_reads VALUES (?,?,?)',id,u.id,now());res.json({ok:true});});
+ app.post('/api/neighborhood-notices/:id/read',(req,res)=>{const{u,id,row}=access(req);if(!canConfirmNotice(store,row,u))fail(422,'Solo quien recibe el aviso confirma la lectura.');store.run('INSERT OR IGNORE INTO notice_reads VALUES (?,?,?)',id,u.id,now());res.json({ok:true});});
  app.patch('/api/neighborhood-notices/:id',(req,res)=>{
  const{u,id,row}=access(req);if(!canUpdateNotice(u,String(row.kind)))fail(403,row.kind==='report'?'Solo la administración del barrio puede actualizar un problema.':'No podés actualizar el estado de esta novedad.');
  const{status}=z.object({status:z.enum(['pending','doing','resolved','archived'])}).strict().parse(req.body);if(row.kind!=='report'&&status==='doing')fail(422,'Este estado corresponde a problemas.');

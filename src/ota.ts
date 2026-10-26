@@ -15,7 +15,7 @@ const runtime=createOtaRuntime(CapacitorUpdater,localStorage,__NATIVE_FINGERPRIN
 let started=false,backgroundAt=0,idleResumeAt=0,blocker:()=>boolean=()=>false;
 // The app registers extra conditions that must not be interrupted (live location sharing).
 export function setOtaBlocker(fn:()=>boolean){blocker=fn;}
-const unsafe=()=>Boolean(document.querySelector('dialog[open]'))||document.body.classList.contains('panic-screen-active')||document.body.classList.contains('alert-screen-active')||blocker();
+const unsafe=()=>Boolean(document.querySelector('dialog[open]'))||document.body.classList.contains('panic-screen-active')||document.body.classList.contains('alert-screen-active')||document.body.classList.contains('own-panic-silent')||blocker();
 async function maybeAutoApply(){
  if(!otaEnabled()||!autoApplyAllowed({pending:Boolean(runtime.pending()),idleResumeAt,now:Date.now(),unsafe:unsafe()}))return false;
  return runtime.applyPending();

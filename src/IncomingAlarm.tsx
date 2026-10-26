@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, Siren, Volume2, VolumeX } from 'lucide-react';
+import { Bell, Check, Siren, Volume2, VolumeX } from 'lucide-react';
 import type { Incident } from '../shared/types';
 import { playAlarmTone, stopAlarmSound, unlockAlarmSound } from './alarm-sound';
+import { silentPanic } from './silent-panic';
 
 const previewIncident: Incident = { id: 'local-alarm-preview', kind: 'panic', audience: 'private', status: 'open', creator: { id: 'local-preview', name: 'Solo este dispositivo', house: '', role: 'porter', active: true }, createdAt: '', updatedAt: '', note: '', claimedBy: null, recipients: [], acknowledgedBy: [], position: null, positionReceivedAt: null, tracking: null, events: [] };
 
@@ -20,6 +21,8 @@ export function IncomingAlarm({ incidents, userId, busy, onOpen, onAck }: { inci
   const banner = useRef<HTMLElement>(null);
   const panic = incident?.kind === 'panic';
   const own = incident?.creator.id === userId;
+  // Your own panic with silent mode on: a plain bar, no siren, vibration or red screen.
+  const quiet = own && panic && silentPanic();
   useEffect(() => {
     if (!incident || !banner.current) return;
     const update = () => document.body.style.setProperty('--incoming-alarm-height', `${banner.current?.getBoundingClientRect().height ?? 156}px`);
@@ -29,13 +32,14 @@ export function IncomingAlarm({ incidents, userId, busy, onOpen, onAck }: { inci
   useEffect(() => {
     if (!incident) return;
     setMuted(false); setError(''); setSoundReady(false);
+    if (quiet) { document.body.classList.add('own-panic-silent'); return () => document.body.classList.remove('own-panic-silent'); }
     document.body.classList.add(panic ? 'panic-screen-active' : 'alert-screen-active');
     const previous = document.title;
     document.title = panic ? '¡PÁNICO EN EL BARRIO! · MiBarrio' : 'Alerta recibida · MiBarrio';
     return () => { document.body.classList.remove('panic-screen-active', 'alert-screen-active'); document.title = previous; stopAlarmSound(); navigator.vibrate?.(0); };
-  }, [incident?.id, panic]);
+  }, [incident?.id, panic, quiet]);
   useEffect(() => {
-    if (!incident || muted) { stopAlarmSound(); navigator.vibrate?.(0); return; }
+    if (!incident || muted || quiet) { stopAlarmSound(); navigator.vibrate?.(0); return; }
     const signal = () => {
       setSoundReady(playAlarmTone(panic));
       if (document.visibilityState === 'visible') navigator.vibrate?.(panic ? [350, 150, 350] : [200]);
@@ -43,8 +47,12 @@ export function IncomingAlarm({ incidents, userId, busy, onOpen, onAck }: { inci
     window.addEventListener('mibarrio-audio-state', signal);
     signal(); const timer = setInterval(signal, 3000);
     return () => { window.removeEventListener('mibarrio-audio-state', signal); clearInterval(timer); stopAlarmSound(); navigator.vibrate?.(0); };
-  }, [incident?.id, muted, userId, panic]);
+  }, [incident?.id, muted, userId, panic, quiet]);
   if (!incident) return null;
+  if (quiet) return <aside ref={banner} className="incoming-alarm discreet" role="status" aria-label="Aviso enviado">
+    <div className="incoming-alarm-heading"><Check size={22} /><div><strong>Aviso enviado</strong><span>Llegó a {incident.recipients.length} {incident.recipients.length === 1 ? 'vecino' : 'vecinos'}</span></div></div>
+    <div className="incoming-alarm-actions"><button onClick={() => onOpen(incident.id)}>Ver aviso</button></div>
+  </aside>;
   async function sound() {
     try { await unlockAlarmSound(); setMuted(false); setSoundReady(playAlarmTone(panic)); setError(''); }
     catch (e) { setError((e as Error).message); }

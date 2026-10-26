@@ -4,14 +4,19 @@
 .incoming-alarm { position: fixed; top: 0; left: 0; right: 0; z-index: 40; padding: calc(14px + env(safe-area-inset-top, 0px)) max(16px, calc((100vw - 580px) / 2)) 14px; color: white; box-shadow: 0 4px 18px #0003; }
 .incoming-alarm.panic { background: #a61b25; }
 .incoming-alarm.alert { background: #805407; }
+/* Own silent panic: looks like any app bar, nothing that draws an onlooker's eye. */
+.incoming-alarm.discreet { background: var(--card); color: var(--ink); box-shadow: 0 1px 0 var(--line); padding-block: calc(8px + env(safe-area-inset-top, 0px)) 8px; }
+.incoming-alarm.discreet .incoming-alarm-heading strong { font-size: 1.05rem; letter-spacing: 0; }
+.incoming-alarm.discreet .incoming-alarm-actions { margin-top: 6px; }
+.incoming-alarm.discreet .incoming-alarm-actions button { background: var(--page); color: var(--ink); min-height: 44px; }
 .incoming-alarm-heading { display: flex; gap: 12px; align-items: center; }
 .incoming-alarm-heading strong, .incoming-alarm-heading span { display: block; }
 .incoming-alarm-heading strong { font-size: 1.0000rem; letter-spacing: .5px; }
 .incoming-alarm-heading span { font-size: 0.8889rem; margin-top: 4px; }
 .incoming-alarm-actions { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 12px; }
 .incoming-alarm-actions button { min-height: 42px; padding: 8px 12px; display: inline-flex; align-items: center; gap: 5px; border-radius: 8px; background: white; color: #72151c; font-size: 0.8889rem; font-weight: 700; }
-.panic-screen-active .workspace, .alert-screen-active .workspace { padding-top: var(--incoming-alarm-height, 156px); }
-.panic-screen-active .app-mobile .topbar, .alert-screen-active .app-mobile .topbar { top: var(--incoming-alarm-height, 156px); }
+.panic-screen-active .workspace, .alert-screen-active .workspace, .own-panic-silent .workspace { padding-top: var(--incoming-alarm-height, 156px); }
+.panic-screen-active .app-mobile .topbar, .alert-screen-active .app-mobile .topbar, .own-panic-silent .app-mobile .topbar { top: var(--incoming-alarm-height, 156px); }
 .panic-screen-active::after { content: ''; position: fixed; inset: 0; z-index: 35; pointer-events: none; border: 7px solid #d51f32; background: #d51f3214; animation: panic-page-pulse 2s ease-in-out infinite; }
 .panic-screen-active .modal { border: 4px solid #d51f32; }
 .panic-screen-active .modal::backdrop { background: #83101baa; animation: panic-backdrop-pulse 2s ease-in-out infinite; }

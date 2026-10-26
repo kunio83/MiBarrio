@@ -7,7 +7,7 @@ import { BackupStatus } from './BackupStatus';
 import { otaAppReady, setOtaBlocker } from './ota';
 import { IncidentAudio } from './IncidentAudio';
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowDownLeft, ArrowLeft, ArrowRight, Mail, Bell, Check, ChevronRight, Clock3, DoorOpen, HandHeart, House, LogOut, MapPin, Navigation, Newspaper, Plus, Radio, ShieldCheck, Siren as SirenIcon, Users, UserRound, Wifi, WifiOff, X } from 'lucide-react';
+import { ArrowDownLeft, ArrowLeft, ArrowRight, Mail, Bell, Check, ChevronRight, Clock3, DoorOpen, HandHeart, House, LogOut, MapPin, Navigation, Newspaper, Plus, Radio, ShieldCheck, Siren as SirenIcon, Users, VolumeX, UserRound, Wifi, WifiOff, X } from 'lucide-react';
 import type { Bootstrap, Incident, IncidentKind, Member, Siren, House as HouseRecord } from '../shared/types';
 import { api, ApiError, applicationOrigin } from './api';
 import { getPosition, watchPosition } from './location';
@@ -21,6 +21,7 @@ import { PublicSite } from './PublicSite';
 import { NotificationSettings } from './NotificationSettings';
 import { enablePush, optedIn, type PushConfig } from './notifications';
 import { IncomingAlarm } from './IncomingAlarm';
+import { setSilentPanic, silentPanic } from './silent-panic';
 import { unlockAlarmSound } from './alarm-sound';
 import { visitToken } from '../shared/visits';
 
@@ -252,7 +253,8 @@ function MemberApp({ scanToken }: { scanToken: string | null }) {
     try {
       const created = await api<Incident>('/incidents', 'POST', body);
       lastRequest.current = null;
-      setDialog({ kind: 'incident', id: created.id }); await refresh();
+      // A silent panic stays on the screen it came from: no red detail sheet for an onlooker to see.
+      setDialog(kind === 'panic' && silentPanic() ? null : { kind: 'incident', id: created.id }); await refresh();
       setMessage(data?.config.pushReady ? 'Aviso enviado. Abajo vas a ver quién lo leyó.' : 'Aviso registrado. Modo prueba: no llega a los celulares.');
       if (gps) void sharePosition(created.id);
       if (track) {
@@ -361,7 +363,7 @@ function EmitDialog({ audience = 'private', kind, data, busy, onClose, onEmit }:
   const community = kind === 'panic' || data.user.role === 'porter';
   const household = !community && audience === 'house';
   const houseMembers = data.members.filter(m => m.id !== data.user.id && !staffWithoutHouse(m) && m.house === data.user.house);
-  const [note, setNote] = useState(''); const [gps, setGps] = useState(data.user.role !== 'porter'); const [track, setTrack] = useState(false);
+  const [note, setNote] = useState(''); const [gps, setGps] = useState(data.user.role !== 'porter'); const [track, setTrack] = useState(false); const [quiet, setQuiet] = useState(silentPanic);
   const others = data.members.filter(m => m.id !== data.user.id).length;
   const tone: Tone = kind === 'panic' ? 'red' : household ? 'violet' : 'amber';
   const ready = community || (household ? houseMembers.length > 0 : selected.length > 0);
@@ -376,6 +378,7 @@ function EmitDialog({ audience = 'private', kind, data, busy, onClose, onEmit }:
     <h3 className="field-title">Ubicación</h3>
     <label className="check-option toggle-tile tone-blue"><span className="tile-icon"><MapPin size={24} /></span><span><strong>Compartir ubicación</strong><small>Solo la ven quienes reciben</small></span><input type="checkbox" checked={gps} onChange={e => { setGps(e.target.checked); if (!e.target.checked) setTrack(false); }} /></label>
     <label className="check-option toggle-tile tone-blue"><span className="tile-icon"><Navigation size={24} /></span><span><strong>Seguir ubicación · 1 hora</strong><small>Con la app abierta. Podés pararlo.</small></span><input type="checkbox" checked={track} disabled={!gps} onChange={e => setTrack(e.target.checked)} /></label>
+    {kind === 'panic' && <label className="check-option toggle-tile tone-blue"><span className="tile-icon"><VolumeX size={24} /></span><span><strong>Pánico silencioso en este celular</strong><small>{quiet ? 'Acá no suena ni vibra. Los vecinos sí reciben la alarma.' : 'Este celular también hace sonar la sirena.'}</small></span><input type="checkbox" checked={quiet} onChange={e => { setQuiet(e.target.checked); setSilentPanic(e.target.checked); }} /></label>}
     {!data.config.pushReady && <p className="trial-label">Modo prueba · no llega a los celulares</p>}
     <div className="sheet-actions"><button className={`button full big ${kind === 'panic' ? 'panic' : 'primary'}`} disabled={busy || !ready} onClick={() => onEmit(kind, community || household ? [] : selected, note, gps, track, audience)}>{busy ? 'Enviando…' : kind === 'panic' ? (data.config.demo ? 'Confirmar pánico · prueba' : 'Confirmar pánico') : community ? 'Enviar a todo el barrio' : household ? 'Enviar a mi casa' : `Enviar a ${selected.length} contactos`}<ArrowRight size={22} /></button></div>
   </Modal>;
