@@ -17,7 +17,7 @@ try {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'es-AR' }), page = await context.newPage();
   const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
   const api = async (path: string, data?: unknown) => { const r = await context.request.fetch(base + '/api' + path, { method: data === undefined ? 'GET' : 'POST', headers: { 'X-MiBarrio': '1' }, data }); assert(r.ok(), path); return r.json(); };
-  const login = async (id: string) => { await api('/demo-login', { id: `demo-${id}` }); await page.goto(base + '/app'); await page.getByRole('button', { name: 'Pánico: pedir ayuda a todo el barrio' }).waitFor(); };
+  const login = async (id: string) => { await api('/demo-login', { id: `demo-${id}` }); await page.goto(base + '/app'); await page.getByRole('button', { name: /^Pánico: mantené apretado/ }).waitFor(); };
   const tab = (name: string) => page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('button', { name: new RegExp(name) }).click();
   const heading = (p: Page, name: string | RegExp) => p.getByRole('heading', { name, exact: typeof name === 'string' }).first().waitFor({ timeout: 5000 });
   const androidBack = () => page.evaluate(() => window.dispatchEvent(new Event('mibarrio-back')));

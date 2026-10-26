@@ -127,7 +127,7 @@ body { background: var(--page); color: var(--ink); }
 .modal-heading .icon-button { background: #eef1ee; border-radius: 50%; color: var(--ink); }
 .sheet-lead { font-size: 1.1rem; color: var(--ink-soft); margin: 12px 0; }
 .field-title { font-size: 1.2rem; font-weight: 800; color: var(--ink); margin: 22px 0 10px; }
-.modal label.field, .modal label:not(.check-option):not(.member-choice):not(.toggle-tile) { color: var(--ink); font-size: 1.2rem; font-weight: 800; margin: 22px 0 0; }
+.modal label.field, .modal label:not(.check-option):not(.member-choice):not(.toggle-tile):not(.preset-chip) { color: var(--ink); font-size: 1.2rem; font-weight: 800; margin: 22px 0 0; }
 .modal label.field textarea { margin-top: 10px; }
 .sheet-actions { position: sticky; bottom: -20px; margin: 20px -20px -20px; padding: 14px 20px 20px; background: var(--card); box-shadow: 0 -6px 16px #0b1f1412; z-index: 2; }
 .sheet-buttons { display: grid; gap: 10px; margin: 14px 0; }
@@ -260,3 +260,40 @@ label { color: var(--ink); }
 .bottom-tabs > button > span:last-child { font-size: .7778rem; letter-spacing: -.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; max-width: 100%; }
 .bottom-tabs .tab-icon { width: 48px; }
 @media (max-width: 360px) { .bottom-tabs > button > span:last-child { font-size: .7222rem; letter-spacing: -.4px; } }
+
+/* Hold-to-send panic: a white ring inside the button fills during the 2 seconds; releasing early empties it. */
+.panic-hold { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.panic-trigger { position: relative; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.panic-trigger > svg.panic-ring { position: absolute; inset: 6px; width: calc(100% - 12px); height: calc(100% - 12px); pointer-events: none; }
+.panic-ring circle { transform: rotate(-90deg); transform-origin: 50% 50%; fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; transition: stroke-dashoffset .15s ease-out; }
+.panic-ring circle { opacity: 0; }
+.panic-trigger.holding .panic-ring circle { opacity: 1; stroke-dashoffset: 0; transition: stroke-dashoffset var(--hold-ms, 2s) linear; }
+.panic-trigger.holding { transform: scale(.97); background: #a81f16; }
+.panic-hint { font-weight: 700; color: var(--ink); font-size: 1.05rem; margin: 10px 0 0; }
+.silent-toggle { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); color: var(--ink-soft); font-weight: 600; font-size: .95rem; min-height: 44px; cursor: pointer; }
+.silent-toggle input { width: 20px; height: 20px; accent-color: var(--brand); margin: 0; }
+
+/* Received alert: where to go comes first. */
+.where-card > div { display: grid; gap: 4px; width: 100%; }
+.where-card strong { font-size: 1.5rem; }
+.where-card .button { margin-top: 8px; display: inline-flex; justify-content: center; gap: 8px; text-decoration: none; }
+
+/* Account admin: compact rows grouped by house, actions inside each person's sheet. */
+.member-admin { display: grid; gap: 12px; }
+.search-field { display: flex; align-items: center; gap: 10px; padding: 0 14px; border: 2px solid var(--line); border-radius: 14px; background: var(--card); color: var(--ink-soft); }
+.search-field input { border: 0; background: transparent; flex: 1; min-height: 52px; font-size: 1.05rem; padding: 0; outline-offset: 4px; }
+.member-group h3 { font-size: 1rem; color: var(--ink-soft); margin: 6px 0; }
+.member-rows { padding: 4px 0; }
+.member-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 16px; min-height: 56px; background: none; border: 0; text-align: left; color: var(--ink); font: inherit; cursor: pointer; }
+.member-row + .member-row { border-top: 1px solid var(--line); }
+.member-row > span:nth-child(2) { flex: 1; display: grid; }
+.member-row strong { font-size: 1.05rem; }
+.member-row small { color: var(--ink-soft); }
+.danger-zone { display: grid; gap: 10px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.danger-zone h3 { font-size: 1rem; }
+
+.forgot-pin { margin-top: 4px; font-size: 1.05rem; }
+.forgot-pin-flow { display: grid; gap: 12px; }
+.forgot-pin-flow form { display: grid; gap: 12px; }
+
+.home-911 { width: 100%; }

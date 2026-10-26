@@ -23,7 +23,7 @@ export function registerEnrollment(app: Express, store: Store, admin: (req: Requ
   });
   app.get('/api/enrollment/:token', (req, res) => {
     validLink(String(req.params.token));
-    res.json({ name: String(store.get('SELECT name FROM neighborhood WHERE id=1')?.name ?? 'MiBarrio'), houses: store.houses().map(h => ({ code: h.code, label: h.label })) });
+    res.json({ name: String(store.get('SELECT name FROM neighborhood WHERE id=1')?.name ?? 'MiBarrio'), autoApprove: link()?.autoApprove === true, houses: store.houses().map(h => ({ code: h.code, label: h.label })) });
   });
   app.post('/api/enrollment', (req, res) => {
     const email = z.string().trim().email().max(254).transform(v => v.toLowerCase());

@@ -11,8 +11,8 @@ import { Store, now } from './store.js';
 // requests, push and email queues, audit log and login lockouts.
 const CHILDREN_FIRST = [
   'incident_audio', 'incident_events', 'participants', 'tracking_points', 'tracking', 'email_jobs', 'outbox',
-  'push_deliveries', 'push_events', 'incidents', 'visit_events', 'visits', 'notice_reads', 'notice_recipients',
-  'neighborhood_notices', 'invitations', 'registration_requests', 'sirens', 'audit', 'login_limits', 'email_send_budget',
+  'push_deliveries', 'push_events', 'incidents', 'visit_events', 'visits', 'notice_answers', 'notice_reads', 'notice_recipients',
+  'neighborhood_notices', 'invitations', 'registration_requests', 'sirens', 'audit', 'login_limits', 'pin_codes', 'email_send_budget',
 ];
 export function resetActivity(store: Store, label: string | undefined) {
   if (!label) return null;

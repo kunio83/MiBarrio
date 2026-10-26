@@ -1,4 +1,4 @@
-import { Enrollment, EnrollmentAdmin, MemberHouse, MemberPin } from './Enrollment';
+import { Enrollment, EnrollmentAdmin } from './Enrollment';
 import './enrollment.css';
 import { NeighborhoodNews } from './NeighborhoodNews';
 import { EmergencyCall } from './EmergencyCall';
@@ -6,8 +6,9 @@ import { AndroidUpdates } from './AndroidUpdates';
 import { BackupStatus } from './BackupStatus';
 import { otaAppReady, setOtaBlocker } from './ota';
 import { IncidentAudio } from './IncidentAudio';
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowDownLeft, ArrowLeft, ArrowRight, Mail, Bell, Check, ChevronRight, Clock3, DoorOpen, HandHeart, House, LogOut, MapPin, Navigation, Newspaper, Plus, Radio, ShieldCheck, Siren as SirenIcon, Users, VolumeX, UserRound, Wifi, WifiOff, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { ArrowDownLeft, ArrowLeft, ArrowRight, Mail, Bell, Check, ChevronRight, CircleHelp, Clock3, DoorOpen, HandHeart, House, KeyRound, LogOut, MapPin, Navigation, Newspaper, Plus, Radio, ShieldCheck, Siren as SirenIcon, Users, VolumeX, UserRound, WifiOff, X } from 'lucide-react';
+import { WAITING } from '../shared/notices';
 import type { Bootstrap, Incident, IncidentKind, Member, Siren, House as HouseRecord } from '../shared/types';
 import { api, ApiError, applicationOrigin } from './api';
 import { getPosition, watchPosition } from './location';
@@ -24,44 +25,34 @@ import { IncomingAlarm } from './IncomingAlarm';
 import { setSilentPanic, silentPanic } from './silent-panic';
 import { unlockAlarmSound } from './alarm-sound';
 import { visitToken } from '../shared/visits';
+import { when } from './time';
+import { PanicButton } from './PanicButton';
+import { ChangePinForm, ForgotPin } from './PinForms';
+import { MemberAdmin } from './MemberAdmin';
+import { FeedbackContext, Modal } from './Modal';
 
 const initials = (name: string) => name.split(' ').slice(0, 2).map(s => s[0]).join('');
 const roleLabel = (u: Member) => u.role === 'porter' ? 'Portería' : u.role === 'manager' ? 'Administración del barrio' : u.role === 'admin' ? 'Administración' : `Casa ${u.house}`;
 // Portería and the management company have no house and no private circle.
 const staffWithoutHouse = (u: Member) => u.role === 'porter' || u.role === 'manager';
-const dateLabel = (s: string) => new Date(s).toLocaleString('es-AR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const statusLabel = { open: 'Esperando respuesta', claimed: 'Un vecino está ayudando', resolved: 'Resuelto', cancelled: 'Cancelado' };
-const incidentLabel = (i: Incident) => i.kind === 'panic' ? 'Pánico comunitario' : i.audience === 'community' ? 'Aviso al barrio' : i.audience === 'house' ? 'Aviso a mi casa' : 'Alerta privada';
+const dateLabel = (s: string) => when(s);
+const statusLabel = { open: 'Esperando respuesta', claimed: 'Un vecino va para allá', resolved: 'Resuelto', cancelled: 'Cancelado' };
+const incidentLabel = (i: Incident) => i.kind === 'panic' ? 'Pánico comunitario' : i.audience === 'community' ? 'Alarma al barrio' : i.audience === 'house' ? 'Aviso a mi casa' : 'Alerta privada';
+const tutorialsUrl = 'https://kunio83.github.io/MiBarrio/tutoriales';
 const isActive = (i: Incident) => i.status === 'open' || i.status === 'claimed';
 const trackingLive = (i: Incident) => i.tracking && !i.tracking.stoppedAt && Date.parse(i.tracking.expiresAt) > Date.now() && isActive(i);
-const FeedbackContext = createContext('');
 function Avatar({ user, small = false }: { user: Member; small?: boolean }) {
   return <span className={`avatar ${small ? 'small' : ''} ${user.role === 'porter' ? 'porter' : ''}`}>{user.role === 'porter' ? <DoorOpen size={small ? 15 : 19} /> : initials(user.name)}</span>;
 }
 function Brand() { return <div className="brand"><span className="brand-mark"><House size={23} strokeWidth={1.8} /></span><span>MiBarrio<span className="brand-dot">.</span></span></div>; }
 
-function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
-  const feedback = useContext(FeedbackContext);
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    dialog.current?.showModal();
-    const el = dialog.current;
-    return () => { el?.close(); previous?.focus(); };
-  }, []);
-  return <dialog ref={dialog} className="modal" aria-labelledby={titleId} onCancel={e => { e.preventDefault(); onClose(); }}>
-    <div className="modal-inner"><div className="modal-heading"><h2 id={titleId}>{title}</h2><button className="icon-button" onClick={onClose} aria-label="Cerrar"><X size={22} /></button></div>{feedback && <p className="notice compact" role="status">{feedback}</p>}{children}</div>
-  </dialog>;
-}
-
-type Config = { demo: boolean; name: string };
+type Config = { demo: boolean; name: string; pinResetReady?: boolean };
 function Login({ onLogin }: { onLogin: () => void }) {
   const [config, setConfig] = useState<Config | null>(null);
   const [accounts, setAccounts] = useState<Member[]>([]);
   const [email, setEmail] = useState(''); const [emailConfirmation, setEmailConfirmation] = useState(''); const [pin, setPin] = useState('');
   const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
-  const [showPin, setShowPin] = useState(false);
+  const [showPin, setShowPin] = useState(false), [forgot, setForgot] = useState(false);
   const token = new URLSearchParams(location.search).get('invitation');
   const [pending, setPending] = useState('');
   const [invite, setInvite] = useState<{ name: string; house: string; role: string } | null>(null);
@@ -89,7 +80,7 @@ function Login({ onLogin }: { onLogin: () => void }) {
   return <div className="login-page"><div className="login-story"><Brand /><span className="eyebrow">CARLOS SPEGAZZINI · EZEIZA</span><h1>Tu barrio,<br /> más cerca.</h1><p>Una comunidad conectada.<br />Vecinos que se acompañan.</p><Neighborhood /><div className="story-foot"><ShieldCheck size={18} /> Nos cuidamos entre todos</div></div>
     <div className="login-panel"><div className="login-box"><span className="eyebrow">BIENVENIDO A MIBARRIO</span><h2>{token ? 'Sumate a tu comunidad' : 'Entrá a tu barrio'}</h2><p className="muted">{invite ? `${invite.name} · ${invite.role === 'porter' ? 'Portería' : `Casa ${invite.house}`}` : 'Usá tu correo y tu PIN de 4 números.'}</p>
       {pending && <p className="notice" role="status">{pending}</p>}
-      {token && !invite ? <p className="notice">{error || 'Comprobando invitación…'}</p> : <form onSubmit={submit}>
+      {forgot ? <ForgotPin email={email} onDone={onLogin} onCancel={() => setForgot(false)} /> : token && !invite ? <p className="notice">{error || 'Comprobando invitación…'}</p> : <form onSubmit={submit}>
         <label>Correo electrónico<input type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} value={email} onChange={e => setEmail(e.target.value)} placeholder="tu@email.com" required maxLength={254} /></label>
         {token && <label>Reingresá tu correo<input type="email" name="emailConfirmation" autoComplete="off" autoCapitalize="none" spellCheck={false} value={emailConfirmation} onChange={e => setEmailConfirmation(e.target.value)} placeholder="Escribí nuevamente tu correo" required maxLength={254} /></label>}
         <label>{token ? 'Elegí tu PIN' : 'PIN de acceso'}<input type={showPin ? 'text' : 'password'} inputMode="numeric" pattern="[0-9]{4}" minLength={4} maxLength={4} autoComplete={token ? 'new-password' : 'current-password'} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="• • • •" required /></label>
@@ -97,7 +88,7 @@ function Login({ onLogin }: { onLogin: () => void }) {
         {error && <p role="alert" className="error-text">{error}</p>}<button className="button primary full" disabled={busy || (token !== null && !invite)}>{busy ? 'Un momento…' : token ? 'Crear mi cuenta' : 'Ingresar'}<ArrowRight size={18} /></button>
       </form>}
       {token && <p className="muted">Los avisos por correo quedan activados al crear tu cuenta. Podés desactivarlos en Cuenta.</p>}
-      <p className="login-help"><ShieldCheck size={16} /> Solo vecinos aprobados.</p><p className="login-help">¿Olvidaste tu PIN? Pedile uno nuevo a la administración de MiBarrio.</p>
+      <p className="login-help"><ShieldCheck size={16} /> Solo vecinos aprobados.</p>{!token && !forgot && (config?.pinResetReady ? <button type="button" className="text-button forgot-pin" onClick={() => { setForgot(true); setError(''); }}>Olvidé mi PIN</button> : <p className="login-help">¿Olvidaste tu PIN? Pedile uno nuevo a la administración de MiBarrio.</p>)}
       {config?.demo && <div className="demo-accounts"><span className="eyebrow">EXPLORÁ EL PILOTO LOCAL</span><p>Demo · Sin avisos reales.</p><div className="demo-grid">{accounts.map(a => <button key={a.id} onClick={() => void demoLogin(a.id)} disabled={busy}><Avatar user={a} small /><span>{a.name.split(' · ')[0]}<small>{roleLabel(a)}</small></span><ChevronRight size={15} /></button>)}</div></div>}
     </div></div></div>;
 }
@@ -108,8 +99,8 @@ function Neighborhood() {
 type Tab = 'home' | 'activity' | 'visits' | 'neighbors' | 'account' | 'sirens' | 'admin' | 'setup' | 'notifications' | 'news';
 // The four bottom tabs. Every other screen is opened on top of the screen it came from.
 const bottomTabs: Tab[] = ['home', 'activity', 'news', 'visits', 'account'];
-const screenNames: Record<Tab, string> = { home: 'Inicio', activity: 'Avisos', visits: 'Visitas', account: 'Cuenta', neighbors: 'Mis vecinos', sirens: 'Mi sirena', admin: 'Administración', setup: 'Barrio y casas', notifications: 'Notificaciones', news: 'Novedades' };
-type Dialog = { kind: 'panic' | 'alert' | 'house' | 'contacts' | 'siren' | 'invite' | 'incident'; id?: string } | null;
+const screenNames: Record<Tab, string> = { home: 'Inicio', activity: 'Alertas', visits: 'Visitas', account: 'Cuenta', neighbors: 'Mis vecinos', sirens: 'Mi sirena', admin: 'Administración', setup: 'Barrio y casas', notifications: 'Notificaciones', news: 'Novedades' };
+type Dialog = { kind: 'alert' | 'house' | 'contacts' | 'siren' | 'invite' | 'incident' | 'pin'; id?: string } | null;
 export function App() {
   useEffect(() => { void otaAppReady().catch(() => {}); }, []);
   const readEnrollment = () => new URLSearchParams(location.hash.slice(1)).get('alta');
@@ -135,7 +126,9 @@ function MemberApp({ scanToken }: { scanToken: string | null }) {
   const setTab = useCallback((next: Tab) => setStack(next === 'home' ? ['home'] : ['home', next]), []);
   const [message, setMessage] = useState(''); const [busy, setBusy] = useState(false);
   const [newsKind,setNewsKind] = useState<'porter'|'community'|'report'>('porter');
-  const [newsForm, setNewsForm] = useState(0);
+  const [newsForm, setNewsForm] = useState(0), [newsCategory, setNewsCategory] = useState<string | undefined>();
+  // Shortcuts that open Novedades with the form ready (portería: avisar a una casa, llegó alguien sin pase).
+  const openNewsForm = (kind: 'porter' | 'community' | 'report', category?: string) => { setNewsKind(kind); setNewsCategory(category); setNewsForm(n => n + 1); changeTab('news'); };
   const [trackingId, setTrackingId] = useState<string | null>(null);
   // Never auto-apply an update while this phone is sharing its location live.
   useEffect(() => { setOtaBlocker(() => trackingId !== null); }, [trackingId]);
@@ -255,7 +248,8 @@ function MemberApp({ scanToken }: { scanToken: string | null }) {
       lastRequest.current = null;
       // A silent panic stays on the screen it came from: no red detail sheet for an onlooker to see.
       setDialog(kind === 'panic' && silentPanic() ? null : { kind: 'incident', id: created.id }); await refresh();
-      setMessage(data?.config.pushReady ? 'Aviso enviado. Abajo vas a ver quién lo leyó.' : 'Aviso registrado. Modo prueba: no llega a los celulares.');
+      // The silent bar already says it was sent; any extra text on screen would only draw attention.
+      if (!(kind === 'panic' && silentPanic())) setMessage(data?.config.pushReady ? 'Aviso enviado. Abajo vas a ver quién se enteró.' : 'Aviso registrado. Modo prueba: no llega a los celulares.');
       if (gps) void sharePosition(created.id);
       if (track) {
         try { await api(`/incidents/${created.id}/tracking`, 'POST', { consent: true }); await refresh(); setTrackingId(created.id); }
@@ -271,7 +265,7 @@ function MemberApp({ scanToken }: { scanToken: string | null }) {
   const active = data.incidents.filter(isActive);
   const nav: { id: Tab; label: string; icon: ReactNode }[] = [
     { id: 'home', label: 'Inicio', icon: <House size={23} /> },
-    { id: 'activity', label: 'Avisos', icon: <Bell size={23} /> },
+    { id: 'activity', label: 'Alertas', icon: <Bell size={23} /> },
     { id: 'news', label: 'Novedades', icon: <Mail size={23} /> },
     { id: 'visits', label: 'Visitas', icon: <DoorOpen size={23} /> },
     { id: 'account', label: 'Cuenta', icon: <UserRound size={23} /> },
@@ -282,7 +276,7 @@ function MemberApp({ scanToken }: { scanToken: string | null }) {
   const previous = stack.length > 1 ? stack[stack.length - 2] : null;
   return <FeedbackContext.Provider value={message}><div className="app-shell app-mobile">
     <IncomingAlarm incidents={data.incidents} userId={user.id} busy={busy || !online} onOpen={id => setDialog({ kind: 'incident', id })} onAck={id => void perform(() => api(`/incidents/${id}/ack`, 'POST'))} />
-    <div className="workspace"><header className="topbar"><Brand /><div className={`connection ${online ? 'online' : 'offline'}`} role="status" aria-label={online ? 'Conectado al servidor' : 'Sin conexión'}>{online ? <Wifi size={18} /> : <WifiOff size={18} />}<span>{online ? 'Conectado' : 'Sin conexión'}</span></div></header>
+    <div className="workspace"><header className="topbar"><Brand />{/* Only the problem is worth the space: the pill appears when the connection drops. */}<div role="status" aria-live="polite">{!online && <div className="connection offline" aria-label="Sin conexión"><WifiOff size={18} /><span>Sin conexión</span></div>}</div></header>
       <main className={`main-content ${tab === 'home' ? 'home-content' : ''}`}>
         {(data.config.demo || !data.config.pushReady) && <div className="trial-label">Modo prueba · no llega a los celulares</div>}
         {!online && <div className="info-card tone-red offline-notice" role="status"><span className="tile-icon"><WifiOff size={24} /></span><div><strong>Sin conexión</strong><span>No se pueden enviar avisos. Ante una emergencia, llamá al 911.</span><button className="button subtle" onClick={() => void refresh()}>Reintentar</button></div></div>}
@@ -292,16 +286,18 @@ function MemberApp({ scanToken }: { scanToken: string | null }) {
         {tab === 'home' && <section className="panic-home" aria-label="Pedir ayuda">
           <div className="home-identity"><h1>{user.role === 'porter' ? 'Portería' : user.role === 'manager' ? 'Administración' : `Hola, ${user.name.split(' ')[0]}`}</h1><span className="chip">{roleLabel(user)}</span></div>
           {data.config.pushReady && !optedIn(user.id) && <button className="action-tile tone-blue push-enable-home" onClick={() => changeTab('notifications')}><span className="tile-icon"><Bell size={26} /></span><span><strong>Activar avisos</strong><small>Para recibirlos con la app cerrada</small></span><ChevronRight size={24} /></button>}
-          <button className="panic-trigger" disabled={busy || !online} onClick={() => setDialog({ kind: 'panic' })} aria-label="Pánico: pedir ayuda a todo el barrio">
-            <SirenIcon size={56} strokeWidth={1.8} /><strong>PÁNICO</strong><span>Avisa a todo el barrio</span>
-          </button>
-          {active.length > 0 && <button className="action-tile tone-amber home-active" onClick={() => changeTab('activity')}><span className="tile-icon"><Bell size={26} /></span><span><strong>{active.length} {active.length === 1 ? 'aviso activo' : 'avisos activos'}</strong><small>Tocá para verlos</small></span><ChevronRight size={24} /></button>}
+          <PanicButton disabled={busy || !online} onFire={() => void emit('panic', [], '', user.role !== 'porter', false)} />
+          <SilentToggle />
+          {/* With no confirmation sheet any more, 911 lives on Inicio next to the button it is often confused with. */}
+          <div className="home-911"><EmergencyCall /></div>
+          {active.length > 0 && <button className="action-tile tone-amber home-active" onClick={() => changeTab('activity')}><span className="tile-icon"><Bell size={26} /></span><span><strong>{active.length} {active.length === 1 ? 'alerta activa' : 'alertas activas'}</strong><small>Tocá para verlas</small></span><ChevronRight size={24} /></button>}
           {user.role === 'manager' && <div className="home-actions"><button className="action-tile tone-amber" onClick={() => { setNewsKind('report'); changeTab('news'); }}><span className="tile-icon"><Newspaper size={26} /></span><span><strong>Problemas del barrio</strong><small>Tickets de los vecinos</small></span><ChevronRight size={24} /></button><button className="action-tile tone-blue" onClick={() => { setNewsKind('community'); changeTab('news'); }}><span className="tile-icon"><Bell size={26} /></span><span><strong>Publicar un aviso</strong><small>Llega a todo el barrio, sin alarma</small></span><ChevronRight size={24} /></button></div>}
           {user.role !== 'manager' && <div className="home-actions">
-            <button className="action-tile tone-amber" disabled={busy || !online} onClick={() => setDialog({ kind: 'alert' })}>
-              <span className="tile-icon"><Bell size={26} /></span><span><strong>{user.role === 'porter' ? 'Aviso al barrio' : 'Alerta privada'}</strong><small>{user.role === 'porter' ? 'Llega a todos los vecinos' : 'Vos elegís quién la recibe'}</small></span><ChevronRight size={24} />
+            <button className={`action-tile ${user.role === 'porter' ? 'tone-red' : 'tone-amber'}`} disabled={busy || !online} onClick={() => setDialog({ kind: 'alert' })}>
+              <span className="tile-icon">{user.role === 'porter' ? <SirenIcon size={26} /> : <Bell size={26} />}</span><span><strong>{user.role === 'porter' ? 'Alarma al barrio' : 'Alerta privada'}</strong><small>{user.role === 'porter' ? 'Suena en todos los celulares' : 'Vos elegís quién la recibe'}</small></span><ChevronRight size={24} />
             </button>
-            {user.role === 'porter' && <button className="action-tile tone-blue" disabled={busy || !online} onClick={() => { setNewsKind('porter'); setNewsForm(n => n + 1); changeTab('news'); }}><span className="tile-icon"><Mail size={26} /></span><span><strong>Avisar a una casa</strong><small>Paquetes, visitas esperando, mensajes</small></span><ChevronRight size={24} /></button>}
+            {user.role === 'porter' && <button className="action-tile tone-blue" disabled={busy || !online} onClick={() => openNewsForm('porter')}><span className="tile-icon"><Mail size={26} /></span><span><strong>Avisar a una casa</strong><small>Paquetes y mensajes, sin alarma</small></span><ChevronRight size={24} /></button>}
+            {user.role === 'porter' && <button className="action-tile tone-violet" disabled={busy || !online} onClick={() => openNewsForm('porter', WAITING)}><span className="tile-icon"><DoorOpen size={26} /></span><span><strong>Llegó alguien sin pase</strong><small>La casa responde si lo deja pasar</small></span><ChevronRight size={24} /></button>}
             {!staffWithoutHouse(user) && <button className="action-tile tone-violet" disabled={busy || !online} onClick={() => setDialog({ kind: 'house' })}><span className="tile-icon"><House size={26} /></span><span><strong>Mi casa</strong><small>Solo quienes viven con vos</small></span><ChevronRight size={24} /></button>}
           </div>}
         </section>}
@@ -309,31 +305,36 @@ function MemberApp({ scanToken }: { scanToken: string | null }) {
           <section className="profile-card"><Avatar user={user} /><div><strong>{user.name}</strong><span className="chip">{roleLabel(user)}</span></div></section>
           <nav className="menu-list" aria-label="Opciones de mi cuenta">
             <MenuLink tone="blue" icon={<Bell size={24} />} label="Notificaciones" onClick={() => changeTab('notifications')} />
-            <MenuLink tone="amber" icon={<Users size={24} />} label="Vecinos y contactos" onClick={() => changeTab('neighbors')} />
-            {!staffWithoutHouse(user) && <MenuLink tone="red" icon={<Radio size={24} />} label="Mi sirena" onClick={() => changeTab('sirens')} />}
+            <MenuLink tone="amber" icon={<Users size={24} />} label={staffWithoutHouse(user) ? 'Vecinos' : 'Vecinos y contactos'} onClick={() => changeTab('neighbors')} />
+            <MenuLink tone="green" icon={<KeyRound size={24} />} label="Cambiar mi PIN" onClick={() => setDialog({ kind: 'pin' })} />
+            {/* Home sirens are not connected yet: the screen stays hidden until the hardware exists. */}
+            {data.config.hardwareReady && !staffWithoutHouse(user) && <MenuLink tone="red" icon={<Radio size={24} />} label="Mi sirena" onClick={() => changeTab('sirens')} />}
+            <MenuLink tone="blue" icon={<CircleHelp size={24} />} label="Ayuda y tutoriales" onClick={() => window.open(tutorialsUrl, '_blank', 'noopener,noreferrer')} />
           </nav>
-          {user.role === 'admin' && <><h2 className="group-title">Administración del barrio</h2><nav className="menu-list" aria-label="Administración del barrio">
+          {user.role === 'admin' && <><h2 className="group-title">Gestión de MiBarrio</h2><nav className="menu-list" aria-label="Gestión de MiBarrio">
             <MenuLink tone="violet" icon={<House size={24} />} label="Barrio y casas" onClick={() => changeTab('setup')} />
             <MenuLink tone="violet" icon={<ShieldCheck size={24} />} label="Administración" onClick={() => changeTab('admin')} />
           </nav></>}
           <AndroidUpdates account />
-          <nav className="menu-list" aria-label="Sesión"><MenuLink tone="grey" icon={<LogOut size={24} />} label="Cerrar sesión" disabled={busy} chevron={false} onClick={() => void perform(async () => { await api('/logout', 'POST'); setData(null); setDialog(null); setTrackingId(null); setTab('home'); })} /></nav></>}
-        {tab === 'visits' && <VisitsPanel key={user.id} user={user} onUpdated={refresh} scanToken={scanToken} onScanHandled={scanHandled} />}
-        {tab === 'news' && <NeighborhoodNews key={`${user.id}-${newsForm}`} data={data} initialKind={newsKind} openForm={newsForm > 0} />}
+          <nav className="menu-list" aria-label="Sesión"><MenuLink tone="grey" icon={<LogOut size={24} />} label="Cerrar sesión" disabled={busy} chevron={false} onClick={() => confirm('¿Cerrar sesión? Mientras no vuelvas a entrar, este celular no recibe las alarmas del barrio.') && void perform(async () => { await api('/logout', 'POST'); setData(null); setDialog(null); setTrackingId(null); setTab('home'); })} /></nav></>}
+        {tab === 'visits' && <VisitsPanel key={user.id} user={user} onUpdated={refresh} scanToken={scanToken} onScanHandled={scanHandled} onWalkIn={user.role === 'porter' ? () => openNewsForm('porter', WAITING) : undefined} />}
+        {tab === 'news' && <NeighborhoodNews key={`${user.id}-${newsForm}`} data={data} initialKind={newsKind} openForm={newsForm > 0} initialCategory={newsCategory} onRead={refresh} />}
         {tab === 'notifications' && <NotificationSettings userId={user.id} />}
         {tab === 'setup' && user.role === 'admin' && <NeighborhoodSetup data={data} onSaved={refresh} />}
-        {tab === 'activity' && <><h1 className="screen-title">{user.role === 'porter' ? 'Avisos para portería' : 'Avisos'}</h1>
-          <div className="stat-row"><div className="stat-tile tone-amber"><strong>{active.length}</strong><span>{active.length === 1 ? 'Activo' : 'Activos'}</span></div><div className="stat-tile tone-green"><strong>{data.incidents.filter(i => !isActive(i)).length}</strong><span>Terminados</span></div></div>
-          <h2 className="group-title">Pedidos de ayuda</h2>
-          <div className="incident-list">{data.incidents.length ? data.incidents.map(i => <IncidentRow key={i.id} incident={i} onClick={() => setDialog({ kind: 'incident', id: i.id })} />) : <div className="empty-state surface"><Bell size={36} /><h3>No hay avisos</h3><p>Acá vas a ver los pedidos de ayuda.</p></div>}</div></>}
+        {tab === 'activity' && <><h1 className="screen-title">Alertas</h1>
+          {!data.incidents.length ? <div className="empty-state surface"><Bell size={36} /><h3>Todo tranquilo</h3><p>Acá vas a ver los pánicos y las alertas de los vecinos.</p></div> : <>
+            {active.length > 0 && <><h2 className="group-title">Activas · {active.length}</h2><div className="incident-list">{active.map(i => <IncidentRow key={i.id} incident={i} onClick={() => setDialog({ kind: 'incident', id: i.id })} />)}</div></>}
+            {data.incidents.some(i => !isActive(i)) && <><h2 className="group-title">Terminadas</h2><div className="incident-list">{data.incidents.filter(i => !isActive(i)).map(i => <IncidentRow key={i.id} incident={i} onClick={() => setDialog({ kind: 'incident', id: i.id })} />)}</div></>}
+          </>}</>}
         {tab === 'neighbors' && <><PageHeading title="Mis vecinos" description={user.role === 'porter' ? 'Tus avisos llegan a todo el barrio.' : 'Marcá a tus vecinos de confianza.'} /><div className="section-heading neighbors-heading"><span className="chip">{data.members.filter(m => m.id !== user.id).length} vecinos activos</span>{!staffWithoutHouse(user) && <button className="button primary" disabled={!online} onClick={() => setDialog({ kind: 'contacts' })}>Editar contactos<Plus size={17} /></button>}</div>{data.houses.length > 0 && <details className="neighborhood-map"><summary>Casas del barrio · {data.houses.length}</summary><HouseMap houses={data.houses} onSelect={h => { const url = houseMapUrl(h); if (url) window.open(url, '_blank', 'noopener,noreferrer'); }} /></details>}<div className="neighbor-grid">{data.members.filter(m => m.id !== user.id).map(m => <div className="surface neighbor-card" key={m.id}><Avatar user={m} /><div><h3>{m.name}</h3><p>{roleLabel(m)}</p>{data.contacts.includes(m.id) && <span className="trust-label"><Check size={13} />En tu círculo</span>}{m.role === 'porter' && <small>No es servicio de seguridad.</small>}</div></div>)}</div></>}
         {tab === 'sirens' && <><PageHeading title="Mi sirena" description="Opcional. Cada casa decide si participa." /><div className="info-card tone-amber"><span className="tile-icon"><Radio size={24} /></span><div><strong>Todavía no se conectan</strong><span>Podés guardar tu equipo. La conexión llega más adelante.</span></div></div><button className="button primary" disabled={!online} onClick={() => setDialog({ kind: 'siren' })}><Plus size={18} />Registrar equipo</button><div className="siren-list">{data.sirens.map(s => <SirenCard key={s.id} siren={s} busy={busy || !online} onToggle={() => void perform(() => api(`/sirens/${s.id}`, 'PATCH', { communityOptIn: !s.communityOptIn }))} onRemove={() => void perform(() => api(`/sirens/${s.id}`, 'DELETE'))} />)}{!data.sirens.length && <div className="surface empty-state"><Radio size={34} /><h3>Sin equipos</h3><p>La sirena es opcional.</p></div>}</div></>}
-        {tab === 'admin' && user.role === 'admin' && <><PageHeading title="Administración" description="Vecinos, portería y administración del barrio." /><BackupStatus /><EnrollmentAdmin houses={data.houses} onUpdated={refresh} /><button className="button primary" disabled={!online} onClick={() => setDialog({ kind: 'invite' })}><Plus size={18} />Crear invitación</button><div className="surface member-list">{data.members.map(m => <div key={m.id} className="person-row"><Avatar user={m} /><span><strong>{m.name}</strong><small>{roleLabel(m)}</small></span>{m.id !== user.id && <button className="text-button danger-text" disabled={busy || !online} onClick={() => { if (confirm(`¿Dar de baja a ${m.name}? Se cerrarán sus sesiones y se revocarán sus accesos.`)) void perform(() => api(`/admin/members/${m.id}`, 'PATCH', { active: false }), 'Cuenta dada de baja.'); }}>Dar de baja</button>}{m.id !== user.id && m.role !== 'admin' && <button className="text-button danger-text" disabled={busy || !online} onClick={() => { if (confirm(`¿Borrar la cuenta de ${m.name}? Se elimina por completo y su correo puede volver a inscribirse. Solo es posible si no tiene historial.`)) void perform(() => api(`/admin/members/${m.id}`, 'DELETE'), 'Cuenta borrada.'); }}>Borrar cuenta</button>}{!staffWithoutHouse(m) && <MemberHouse member={m} houses={data.houses} disabled={busy || !online} onSaved={refresh} />}{m.id !== user.id && <MemberPin member={m} disabled={busy || !online} />}</div>)}</div></>}
+        {tab === 'admin' && user.role === 'admin' && <><PageHeading title="Administración" description="Altas, cuentas y copias de seguridad." /><BackupStatus /><EnrollmentAdmin houses={data.houses} onUpdated={refresh} /><button className="button primary" disabled={!online} onClick={() => setDialog({ kind: 'invite' })}><Plus size={18} />Crear invitación</button><MemberAdmin members={data.members} houses={data.houses} userId={user.id} disabled={busy || !online} perform={perform} onSaved={refresh} /></>}
 
       </main>
     </div>
     <nav className="bottom-tabs" aria-label="Navegación principal">{nav.map(n => <button key={n.id} className={(section === n.id) ? 'selected' : ''} aria-current={(section === n.id) ? 'page' : undefined} onClick={() => changeTab(n.id)}><span className="tab-icon">{n.icon}{((n.id === 'activity' && active.length > 0) || (n.id === 'visits' && data.pendingVisits > 0) || (n.id === 'news' && data.unreadNotices > 0)) && <span className="tab-badge">{n.id === 'visits' ? data.pendingVisits : n.id === 'news' ? data.unreadNotices : active.length}</span>}</span><span>{n.label}</span></button>)}</nav>
-    {dialog?.kind === 'panic' || dialog?.kind === 'alert' || dialog?.kind === 'house' ? <EmitDialog audience={dialog.kind === 'house' ? 'house' : 'private'} kind={dialog.kind === 'house' ? 'alert' : dialog.kind} data={data} busy={busy} onClose={() => { if (!busy) setDialog(null); }} onEmit={emit} /> : null}
+    {dialog?.kind === 'alert' || dialog?.kind === 'house' ? <EmitDialog audience={dialog.kind === 'house' ? 'house' : 'private'} data={data} busy={busy} onClose={() => { if (!busy) setDialog(null); }} onEmit={emit} onInvite={() => { setDialog(null); window.open(`${tutorialsUrl}/empezar`, '_blank', 'noopener,noreferrer'); }} /> : null}
+    {dialog?.kind === 'pin' && <Modal title="Cambiar mi PIN" onClose={() => setDialog(null)}><ChangePinForm onDone={() => { setDialog(null); setMessage('Listo: tu PIN nuevo ya funciona.'); }} /></Modal>}
     {dialog?.kind === 'contacts' && !staffWithoutHouse(user) && <ContactsDialog data={data} busy={busy} onClose={() => setDialog(null)} onSave={async ids => { if (await perform(() => api('/contacts', 'PUT', { ids }), 'Tu círculo se actualizó.')) setDialog(null); }} />}
     {dialog?.kind === 'siren' && <SirenDialog busy={busy} onClose={() => setDialog(null)} onSave={async (label, model) => { if (await perform(() => api('/sirens', 'POST', { label, model }), 'Equipo registrado. Falta validar y conectar el hardware.')) setDialog(null); }} />}
     {dialog?.kind === 'invite' && <InviteDialog houses={data.houses} busy={busy} onClose={() => setDialog(null)} create={body => api<{ token: string; expiresAt: string }>('/admin/invitations', 'POST', body)} />}
@@ -358,43 +359,55 @@ function ContactsDialog({ data, busy, onSave, onClose }: { data: Bootstrap; busy
   const [selected, setSelected] = useState(data.contacts.filter(id => data.members.some(m => m.id === id)));
   return <Modal title="Mis contactos" onClose={onClose}><p className="sheet-lead">Se marcan solos en tus próximas alertas.</p><MemberChoices members={data.members.filter(m => m.id !== data.user.id)} selected={selected} onChange={setSelected} /><button className="button primary full" disabled={busy} onClick={() => onSave(selected)}>{busy ? 'Guardando…' : `Guardar ${selected.length} contactos`}<Check size={18} /></button></Modal>;
 }
-function EmitDialog({ audience = 'private', kind, data, busy, onClose, onEmit }: { audience?: 'private' | 'house'; kind: IncidentKind; data: Bootstrap; busy: boolean; onClose: () => void; onEmit: (kind: IncidentKind, recipients: string[], note: string, gps: boolean, track: boolean, audience?: 'private' | 'house') => void }) {
+// Private alert, house alert, or portería's alarm to the whole neighborhood. Panic does not use it: it fires from the hold button.
+function EmitDialog({ audience = 'private', data, busy, onClose, onEmit, onInvite }: { audience?: 'private' | 'house'; data: Bootstrap; busy: boolean; onClose: () => void; onEmit: (kind: IncidentKind, recipients: string[], note: string, gps: boolean, track: boolean, audience?: 'private' | 'house') => void; onInvite: () => void }) {
   const [selected, setSelected] = useState(data.contacts.filter(id => data.members.some(m => m.id === id)));
-  const community = kind === 'panic' || data.user.role === 'porter';
+  const community = data.user.role === 'porter';
   const household = !community && audience === 'house';
   const houseMembers = data.members.filter(m => m.id !== data.user.id && !staffWithoutHouse(m) && m.house === data.user.house);
-  const [note, setNote] = useState(''); const [gps, setGps] = useState(data.user.role !== 'porter'); const [track, setTrack] = useState(false); const [quiet, setQuiet] = useState(silentPanic);
+  const [note, setNote] = useState(''); const [gps, setGps] = useState(data.user.role !== 'porter'); const [track, setTrack] = useState(false);
   const others = data.members.filter(m => m.id !== data.user.id).length;
-  const tone: Tone = kind === 'panic' ? 'red' : household ? 'violet' : 'amber';
+  const tone: Tone = community ? 'red' : household ? 'violet' : 'amber';
   const ready = community || (household ? houseMembers.length > 0 : selected.length > 0);
-  return <Modal title={kind === 'panic' ? 'Confirmar pánico' : community ? 'Aviso al barrio' : household ? 'Avisar a mi casa' : 'Enviar alerta'} onClose={onClose}>
-    {kind === 'panic' && <EmergencyCall />}
-    <div className={`info-card reach-card tone-${tone}`}><span className="tile-icon">{kind === 'panic' ? <SirenIcon size={28} /> : household ? <House size={28} /> : <Bell size={28} />}</span><div>
-      <strong>{community ? `Llega a ${others} ${others === 1 ? 'vecino' : 'vecinos'}` : household ? 'Llega a tu casa' : 'Vos elegís quién recibe'}</strong>
-      <span>{community ? 'Todo el barrio recibe el aviso.' : household ? (houseMembers.map(m => m.name).join(', ') || 'Todavía no hay otras personas de tu casa.') : 'Marcá abajo a quién avisar.'}</span>
+  const title = community ? 'Alarma al barrio' : household ? 'Avisar a mi casa' : 'Enviar alerta';
+  // Nobody else in the house yet: explain how to add them instead of a form that cannot be sent.
+  if (household && !houseMembers.length) return <Modal title={title} onClose={onClose}>
+    <div className="empty-state surface"><House size={36} /><h3>Todavía estás solo en tu casa</h3><p>Cuando alguien de tu familia se sume con el enlace del barrio, vas a poder avisarle desde acá.</p></div>
+    <button className="button primary full" onClick={onInvite}>Cómo se suma mi familia<ArrowRight size={18} /></button>
+  </Modal>;
+  return <Modal title={title} onClose={onClose}>
+    <div className={`info-card reach-card tone-${tone}`}><span className="tile-icon">{community ? <SirenIcon size={28} /> : household ? <House size={28} /> : <Bell size={28} />}</span><div>
+      <strong>{community ? `Suena en ${others} ${others === 1 ? 'celular' : 'celulares'}` : household ? 'Llega a tu casa' : 'Vos elegís quién recibe'}</strong>
+      <span>{community ? 'Es una alarma: usala solo por algo urgente. Para paquetes o avisos sin alarma, usá Novedades.' : household ? houseMembers.map(m => m.name).join(', ') : 'Marcá abajo a quién avisar.'}</span>
     </div></div>
     {!community && !household && <><h3 className="field-title">¿A quién avisás?</h3><MemberChoices members={data.members.filter(m => m.id !== data.user.id)} selected={selected} onChange={setSelected} /></>}
     <label className="field">Mensaje opcional<textarea rows={2} maxLength={1000} value={note} onChange={e => setNote(e.target.value)} placeholder="Ejemplo: entraron al patio" /></label>
     <h3 className="field-title">Ubicación</h3>
     <label className="check-option toggle-tile tone-blue"><span className="tile-icon"><MapPin size={24} /></span><span><strong>Compartir ubicación</strong><small>Solo la ven quienes reciben</small></span><input type="checkbox" checked={gps} onChange={e => { setGps(e.target.checked); if (!e.target.checked) setTrack(false); }} /></label>
     <label className="check-option toggle-tile tone-blue"><span className="tile-icon"><Navigation size={24} /></span><span><strong>Seguir ubicación · 1 hora</strong><small>Con la app abierta. Podés pararlo.</small></span><input type="checkbox" checked={track} disabled={!gps} onChange={e => setTrack(e.target.checked)} /></label>
-    {kind === 'panic' && <label className="check-option toggle-tile tone-blue"><span className="tile-icon"><VolumeX size={24} /></span><span><strong>Pánico silencioso en este celular</strong><small>{quiet ? 'Acá no suena ni vibra. Los vecinos sí reciben la alarma.' : 'Este celular también hace sonar la sirena.'}</small></span><input type="checkbox" checked={quiet} onChange={e => { setQuiet(e.target.checked); setSilentPanic(e.target.checked); }} /></label>}
     {!data.config.pushReady && <p className="trial-label">Modo prueba · no llega a los celulares</p>}
-    <div className="sheet-actions"><button className={`button full big ${kind === 'panic' ? 'panic' : 'primary'}`} disabled={busy || !ready} onClick={() => onEmit(kind, community || household ? [] : selected, note, gps, track, audience)}>{busy ? 'Enviando…' : kind === 'panic' ? (data.config.demo ? 'Confirmar pánico · prueba' : 'Confirmar pánico') : community ? 'Enviar a todo el barrio' : household ? 'Enviar a mi casa' : `Enviar a ${selected.length} contactos`}<ArrowRight size={22} /></button></div>
+    <div className="sheet-actions"><button className={`button full big ${community ? 'panic' : 'primary'}`} disabled={busy || !ready} onClick={() => onEmit('alert', community || household ? [] : selected, note, gps, track, audience)}>{busy ? 'Enviando…' : community ? 'Hacer sonar en todo el barrio' : household ? 'Enviar a mi casa' : `Enviar a ${selected.length} contactos`}<ArrowRight size={22} /></button></div>
   </Modal>;
 }
-const actionLabels: Record<string, string> = { audio_added: 'Envió un audio', created: 'Registró el incidente', acknowledged: 'Confirmó lectura', claimed: 'Se ofreció a ayudar', released: 'Liberó el caso', resolved: 'Resolvió el incidente', cancelled: 'Canceló el incidente', position_shared: 'Compartió su ubicación', tracking_started: 'Inició el seguimiento', tracking_stopped: 'Detuvo el seguimiento' };
+// Under threat the sender's phone stays quiet by default. The choice lives on Inicio, under the button it affects.
+function SilentToggle() {
+  const [quiet, setQuiet] = useState(silentPanic);
+  return <label className="silent-toggle"><input type="checkbox" checked={quiet} onChange={e => { setQuiet(e.target.checked); setSilentPanic(e.target.checked); }} /><VolumeX size={18} /><span>Pánico silencioso en este celular</span></label>;
+}
+const actionLabels: Record<string, string> = { audio_added: 'Envió un audio', created: 'Registró el incidente', acknowledged: 'Se enteró', claimed: 'Va para allá', released: 'Liberó el caso', resolved: 'Resolvió el incidente', cancelled: 'Canceló el incidente', position_shared: 'Compartió su ubicación', tracking_started: 'Inició el seguimiento', tracking_stopped: 'Detuvo el seguimiento' };
 function IncidentDetail({ onUpdated, houses, center, house, incident: i, user, busy, clock, trackingId, onAction, onPosition, onStartTracking, onResume }: { onUpdated: () => Promise<unknown>; houses: HouseRecord[]; center: { lat: number; lng: number }; house?: HouseRecord; incident: Incident; user: Member; busy: boolean; clock: number; trackingId: string | null; onAction: (s: string) => void; onPosition: () => void; onStartTracking: () => void; onResume: () => void }) {
   const own = i.creator.id === user.id;
   const live = trackingLive(i);
   const age = i.position ? Math.max(0, Math.floor((clock - Date.parse(i.position.measuredAt)) / 1000)) : 0;
   const tone = incidentTone(i);
   return <><div className={`info-card status-banner tone-${tone}`}><span className="tile-icon">{i.kind === 'panic' ? <SirenIcon size={28} /> : i.audience === 'house' ? <House size={28} /> : <Bell size={28} />}</span><div><strong>{statusLabel[i.status]}</strong><span>{own ? 'Tu aviso' : i.creator.name} · {roleLabel(i.creator)}</span><span>{dateLabel(i.createdAt)}</span></div></div>
+    {/* Whoever goes to help needs where first: the house and a route, before any other detail. */}
+    {isActive(i) && !own && <WhereCard incident={i} house={house} />}
     {i.note && <blockquote className="incident-note">{i.note}</blockquote>}
-    {isActive(i) && !own && <div className="sheet-buttons">{!i.acknowledgedBy.includes(user.id) && <button className="button primary full big" disabled={busy} onClick={() => onAction('ack')}><Check size={22} />Confirmar lectura</button>}{!staffWithoutHouse(user) && i.status === 'open' && <button className="button help full big" disabled={busy} onClick={() => onAction('claim')}><HandHeart size={22} />Me ofrezco a ayudar</button>}</div>}
+    {isActive(i) && !own && <div className="sheet-buttons">{!i.acknowledgedBy.includes(user.id) && <button className="button primary full big" disabled={busy} onClick={() => onAction('ack')}><Check size={22} />Me enteré</button>}{!staffWithoutHouse(user) && i.status === 'open' && <button className="button help full big" disabled={busy} onClick={() => onAction('claim')}><HandHeart size={22} />Voy para allá</button>}</div>}
     {i.kind === 'panic' && <EmergencyCall />}
-    {i.claimedBy && <div className="info-card tone-green"><span className="tile-icon"><HandHeart size={24} /></span><div><strong>{i.claimedBy.id === user.id ? 'Te ofreciste a ayudar' : `${i.claimedBy.name} va a ayudar`}</strong><span>Es un vecino, no un servicio profesional.</span></div></div>}
-    <div className="stat-row"><div className="stat-tile tone-green"><strong>{i.acknowledgedBy.length}<small> de {i.recipients.length}</small></strong><span>confirmaron lectura</span></div></div>
+    {i.claimedBy && <div className="info-card tone-green"><span className="tile-icon"><HandHeart size={24} /></span><div><strong>{i.claimedBy.id === user.id ? 'Avisaste que vas para allá' : `${i.claimedBy.name} va para allá`}</strong><span>Es un vecino, no un servicio profesional.</span></div></div>}
+    <div className="stat-row"><div className="stat-tile tone-green"><strong>{i.acknowledgedBy.length}<small> de {i.recipients.length}</small></strong><span>se enteraron</span></div></div>
     <IncidentAudio incident={i} own={own} disabled={busy} onUpdated={onUpdated} />
     <section className="location-box tone-blue"><div className="section-heading"><h3><MapPin size={22} />Ubicación</h3>{live && <span className="live-pill">EN VIVO</span>}</div>
       {(i.position || (house?.lat != null && house.lng != null)) && <IncidentLocationMap houses={houses} house={house} position={i.position} stale={age >= 60} live={Boolean(live)} center={center} />}
@@ -404,9 +417,17 @@ function IncidentDetail({ onUpdated, houses, center, house, incident: i, user, b
       {house && houseMapUrl(house) && <a className="text-button" href={houseMapUrl(house)!} target="_blank" rel="noreferrer">Ver {house.label} en Google Maps</a>}
     </section>
     {isActive(i) && (own || i.claimedBy?.id === user.id) && <div className="detail-actions">{i.claimedBy?.id === user.id && <button className="button subtle" disabled={busy} onClick={() => onAction('release')}>Ya no puedo ayudar</button>}<button className="button primary" disabled={busy} onClick={() => { if (confirm('¿Marcar como resuelto? Se detendrá el seguimiento.')) onAction('resolve'); }}><Check size={20} />Marcar resuelto</button>{own && <button className="button subtle danger-text" disabled={busy} onClick={() => { if (confirm('¿Cancelar el aviso? El registro se conserva.')) onAction('cancel'); }}>Lo activé por error</button>}</div>}
-    {staffWithoutHouse(user) && <p className="muted small-note">{user.role === 'porter' ? 'Portería' : 'La administración del barrio'} confirma lectura. No es servicio de seguridad.</p>}
+    {staffWithoutHouse(user) && <p className="muted small-note">{user.role === 'porter' ? 'Portería' : 'La administración del barrio'} avisa que se enteró. No es servicio de seguridad.</p>}
     <details className="detail-history"><summary>Quiénes recibieron e historial</summary><p className="muted">{i.recipients.map(r => r.name).join(' · ') || 'Sin otros miembros activos'}</p>{i.events.map(e => <div className="history-row" key={e.id}><ArrowDownLeft size={16} /><span><strong>{actionLabels[e.action] ?? e.action}</strong><small>{e.actor} · {dateLabel(e.createdAt)}</small></span></div>)}</details>
   </>;
+}
+function WhereCard({ incident: i, house }: { incident: Incident; house?: HouseRecord }) {
+  const point = i.position ?? (house?.lat != null && house.lng != null ? { lat: house.lat, lng: house.lng } : null);
+  const place = i.creator.role === 'porter' ? 'Portería' : i.creator.role === 'manager' ? 'Administración' : `Casa ${i.creator.house}`;
+  return <div className="info-card where-card tone-blue"><span className="tile-icon"><MapPin size={28} /></span><div>
+    <strong>{place}</strong><span>{i.position ? 'Compartió dónde está' : 'No compartió su ubicación: es su casa'}</span>
+    {point && <a className="button primary full" href={`https://www.google.com/maps/dir/?api=1&destination=${point.lat},${point.lng}`} target="_blank" rel="noreferrer"><Navigation size={20} />Cómo llegar</a>}
+  </div></div>;
 }
 function SirenCard({ siren: s, busy, onToggle, onRemove }: { siren: Siren; busy: boolean; onToggle: () => void; onRemove: () => void }) {
   return <div className="surface siren-card"><div className="section-heading"><span className="icon-tile"><Radio size={25} /></span><span className="pill">SIN CONECTAR</span></div><h3>{s.label}</h3><p className="muted">{s.model}</p><label className="check-option"><input type="checkbox" disabled={busy} checked={s.communityOptIn} onChange={onToggle} /><span><strong>Participar en pánicos comunitarios</strong><small>Se activará cuando el equipo esté conectado.</small></span></label><button className="text-button danger-text" disabled={busy} onClick={() => { if (confirm('¿Eliminar este registro de equipo?')) onRemove(); }}>Quitar equipo</button></div>;

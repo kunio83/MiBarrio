@@ -3,3 +3,15 @@
 /* Who in the house saw a portería message: big and colored so the guard reads it at a glance. */
 .seen-line{margin:.5rem 0;padding:.6rem .8rem;border-radius:12px;font-weight:700;font-size:1.05rem}
 .seen-line{background:var(--tone-bg);color:var(--tone-ink);border:1px solid var(--tone-line)}
+
+/* Sections in one row with their own unread count; the publish button sits next to the title. */
+.news-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.news-heading .screen-title { margin: 0; }
+.news-tabs.segmented { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; margin: 14px 0; border-radius: 16px; background: var(--card); border: 1px solid var(--line); flex-wrap: nowrap; }
+.news-tabs.segmented > button { position: relative; min-height: 48px; border: 0; border-radius: 12px; background: transparent; color: var(--ink); font: inherit; font-weight: 700; font-size: 1rem; display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; padding: 0 6px; }
+.news-tabs.segmented > button.selected { background: var(--brand); color: #fff; }
+.news-tabs.segmented .tab-badge { position: static; display: inline-block; }
+.news-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.news-card-top .status-chip { margin: 0; }
+.answer-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.answer-buttons .button { width: 100%; }

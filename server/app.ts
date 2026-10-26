@@ -1,6 +1,8 @@
 import express, { type Request } from 'express';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { z, ZodError } from 'zod';
+import { registerPin } from './pin.js';
+import type { EmailSender } from './email-provider.js';
 import { Store, now, passwordHash, passwordMatches, tokenHash, SESSION_DAYS } from './store.js';
 import type { Member, Position } from '../shared/types.js';
 import { registerVisits } from './visits.js';
@@ -30,7 +32,7 @@ function cookie(req: Request) {
   return v?.slice('mb_session='.length) ?? '';
 }
 
-export function createApp(store: Store, options: { demo?: boolean; name?: string; secureCookie?: boolean; publicOrigin?: string; notifications?: Notifications; emailNotifications?: EmailNotifications; releaseDir?: string; apkUploadToken?: string; backupToken?: string; audioConverter?: AudioConverter } = {}) {
+export function createApp(store: Store, options: { demo?: boolean; name?: string; secureCookie?: boolean; publicOrigin?: string; notifications?: Notifications; emailNotifications?: EmailNotifications; releaseDir?: string; apkUploadToken?: string; backupToken?: string; audioConverter?: AudioConverter; email?: EmailSender } = {}) {
   const app = express();
   const demo = Boolean(options.demo);
   const loginAttempts = new Map<string, { count: number; until: number }>();
@@ -86,11 +88,14 @@ export function createApp(store: Store, options: { demo?: boolean; name?: string
   registerAudio(app, store, access, fail, options.audioConverter);
   registerEnrollment(app, store, admin, fail, options.publicOrigin);
   registerNotices(app, store, user, fail);
+  // Unread notices per Novedades section, so each section shows its own badge.
+  const unread = (rows: Record<string, unknown>[]) => { const byKind = { porter: 0, community: 0, report: 0 } as Record<'porter' | 'community' | 'report', number>; for (const r of rows) byKind[r.kind as keyof typeof byKind] = Number(r.n); return { unreadNotices: byKind.porter + byKind.community + byKind.report, unreadByKind: byKind }; };
   const login = (res: express.Response, u: Member) => {
     res.cookie('mb_session', store.createSession(u.id), sessionCookie);
     res.json({ user: u });
   };
-  app.get('/api/status', (_req, res) => res.json({ name: options.name ?? 'MiBarrio', demo, serviceMode: options.publicOrigin ? 'online' : 'local-pilot', pushReady: store.notificationsEnabled, hardwareReady: false, deployCommit: process.env.DEPLOY_COMMIT ?? null }));
+  registerPin(app, store, user, fail, login, options.email);
+  app.get('/api/status', (_req, res) => res.json({ name: options.name ?? 'MiBarrio', demo, serviceMode: options.publicOrigin ? 'online' : 'local-pilot', pushReady: store.notificationsEnabled, hardwareReady: false, pinResetReady: !!options.email?.ready, deployCommit: process.env.DEPLOY_COMMIT ?? null }));
   app.get('/api/demo-accounts', (_req, res) => { if (!demo) fail(404, 'No disponible.'); res.json(store.members().filter(m => m.id.startsWith('demo-'))); });
   app.post('/api/demo-login', (req, res) => {
     if (!demo) fail(404, 'No disponible.');
@@ -132,9 +137,9 @@ export function createApp(store: Store, options: { demo?: boolean; name?: string
     const u = user(req);
     const neighborhood = store.get('SELECT * FROM neighborhood WHERE id=1');
     res.json({ user: u, members: store.members(), contacts: ['porter', 'manager'].includes(u.role) ? [] : store.all('SELECT contact_id FROM contacts WHERE member_id=?', u.id).map(r => String(r.contact_id)),
-      incidents: store.incidents(u), sirens: store.sirens(u), houses: store.houses(), unreadNotices: Number(store.get(`SELECT COUNT(*) AS n FROM neighborhood_notices n WHERE n.status NOT IN ('archived','resolved') AND n.author_id<>?1
+      incidents: store.incidents(u), sirens: store.sirens(u), houses: store.houses(), ...unread(store.all(`SELECT n.kind, COUNT(*) AS n FROM neighborhood_notices n WHERE n.status NOT IN ('archived','resolved') AND n.author_id<>?1
         AND NOT EXISTS (SELECT 1 FROM notice_reads r WHERE r.notice_id=n.id AND r.member_id=?1)
-        AND ((n.kind='porter' AND EXISTS (SELECT 1 FROM notice_recipients p WHERE p.notice_id=n.id AND p.member_id=?1)) OR n.kind='community' OR (n.kind='report' AND ?2 IN ('manager','admin')))`, u.id, u.role)?.n ?? 0),
+        AND ((n.kind='porter' AND EXISTS (SELECT 1 FROM notice_recipients p WHERE p.notice_id=n.id AND p.member_id=?1)) OR n.kind='community' OR (n.kind='report' AND ?2 IN ('manager','admin'))) GROUP BY n.kind`, u.id, u.role)),
       pendingVisits: Number(store.get("SELECT COUNT(*) AS n FROM visits v JOIN members m ON m.id=v.host_id WHERE v.status='pending' AND v.ends_at>? AND m.active=1 AND (? IN ('porter','admin') OR v.host_id=?)", now(), u.role, u.id)?.n ?? 0),
       config: { name: neighborhood ? String(neighborhood.name) : options.name ?? 'MiBarrio', location: neighborhood ? String(neighborhood.location) : 'Carlos Spegazzini, Ezeiza', mapCenter: { lat: neighborhood?.center_lat == null ? -34.927686 : Number(neighborhood.center_lat), lng: neighborhood?.center_lng == null ? -58.607191 : Number(neighborhood.center_lng) }, expectedHouses: neighborhood?.expected_houses == null ? null : Number(neighborhood.expected_houses), demo, pushReady: store.notificationsEnabled, hardwareReady: false, serviceMode: options.publicOrigin ? 'online' : 'local-pilot' } });
   });
@@ -317,7 +322,7 @@ export function createApp(store: Store, options: { demo?: boolean; name?: string
     const history = [
       'SELECT 1 FROM incidents WHERE creator_id=?1 OR claimed_by=?1', 'SELECT 1 FROM participants WHERE member_id=?1', 'SELECT 1 FROM incident_events WHERE actor_id=?1',
       'SELECT 1 FROM visits WHERE host_id=?1 OR entered_by=?1 OR exited_by=?1', 'SELECT 1 FROM visit_events WHERE actor_id=?1',
-      'SELECT 1 FROM neighborhood_notices WHERE author_id=?1 OR updated_by=?1', 'SELECT 1 FROM invitations WHERE created_by=?1', 'SELECT 1 FROM registration_requests WHERE reviewed_by=?1',
+      'SELECT 1 FROM neighborhood_notices WHERE author_id=?1 OR updated_by=?1', 'SELECT 1 FROM notice_answers WHERE member_id=?1', 'SELECT 1 FROM invitations WHERE created_by=?1', 'SELECT 1 FROM registration_requests WHERE reviewed_by=?1',
     ].some(sql => store.get(sql + ' LIMIT 1', id));
     if (history) fail(409, 'Esta cuenta tiene historial en el barrio. Dala de baja en lugar de borrarla.');
     store.transaction(() => {

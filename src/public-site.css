@@ -202,3 +202,10 @@
   .public-site .roles-table td { display: flex; justify-content: space-between; gap: 12px; }
   .public-site .roles-table td::before { content: attr(data-label); font-weight: 600; color: #17231d; }
 }
+
+/* Home page: three steps to start, kept short for people arriving from WhatsApp. */
+.start-list { list-style: none; padding: 0; margin: 24px 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
+.start-list li { display: flex; gap: 14px; align-items: flex-start; padding: 18px; border-radius: 18px; background: #fff; border: 1px solid #dfe5da; }
+.start-list .step-number { flex-shrink: 0; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: #173f2c; color: #fff; font-weight: 800; font-size: 1.1rem; }
+.start-list h3 { margin: 0 0 4px; font-size: 1.15rem; }
+.start-list p { margin: 0; }

@@ -26,8 +26,9 @@ if (!demo && (process.env.ADMIN_EMAIL || process.env.ADMIN_PIN)) {
   delete process.env.ADMIN_PIN;
 }
 const notifications = new Notifications(store, pushProvider(), { testDelayMs: 10000 });
-const emailNotifications = new EmailNotifications(store, emailProvider(), publicOrigin, Number(process.env.EMAIL_DAILY_LIMIT ?? 300));
-const app = createApp(store, { demo, name: process.env.APP_NAME ?? 'MiBarrio', publicOrigin, secureCookie: publicOrigin?.startsWith('https://'), notifications, emailNotifications, releaseDir: resolve(dataDir, 'releases'), apkUploadToken: process.env.APK_UPLOAD_TOKEN , backupToken: process.env.BACKUP_TOKEN || undefined});
+const email = emailProvider();
+const emailNotifications = new EmailNotifications(store, email, publicOrigin, Number(process.env.EMAIL_DAILY_LIMIT ?? 300));
+const app = createApp(store, { demo, name: process.env.APP_NAME ?? 'MiBarrio', publicOrigin, secureCookie: publicOrigin?.startsWith('https://'), notifications, emailNotifications, releaseDir: resolve(dataDir, 'releases'), apkUploadToken: process.env.APK_UPLOAD_TOKEN , backupToken: process.env.BACKUP_TOKEN || undefined, email});
 app.get('/sw.js', (_req, res) => { res.set('Cache-Control', 'no-cache'); res.sendFile(resolve('dist/sw.js')); });
 app.use(express.static(resolve('dist')));
 app.get('/{*path}', (_req, res) => res.sendFile(resolve('dist/index.html')));

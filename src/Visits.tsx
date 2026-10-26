@@ -7,8 +7,9 @@ import { Camera, Check, Copy, DoorOpen, Plus, Search, Share2, X } from 'lucide-r
 import type { GuestPass, Member, Visit, VisitPage } from '../shared/types';
 import { visitStateLabels, visitLink } from '../shared/visits';
 import { api, applicationOrigin } from './api';
+import { at } from './time';
 
-const when = (value: string) => new Date(value).toLocaleString('es-AR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const when = at;
 const localDate = (value: number) => { const date = new Date(value); return new Date(value - date.getTimezoneOffset() * 60000).toISOString().slice(0,16); };
 
 function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
@@ -42,9 +43,22 @@ function CameraScanner({ onCode, onClose }: { onCode: (code: string) => void; on
   return <Sheet title="Escanear pase" onClose={onClose}><video className="qr-camera" ref={video} muted playsInline autoPlay />{error && <p className="error-text" role="alert">{error}</p>}<p className="muted">Escanear consulta el pase. El ingreso se confirma después.</p></Sheet>;
 }
 
+// Quick windows instead of date pickers, which are hard to use for many neighbors. "Otro horario" keeps full control.
+// "Hoy de 14:54 a 18:55" when the window is one day, "de Hoy 14:54 a Mañana 10:00" otherwise.
+const span = (a: string, b: string) => { const [da, ta] = at(a).split(' '), [db, tb] = at(b).split(' '); return da === db ? `${da.toLowerCase()} de ${ta} a ${tb}` : `de ${at(a).toLowerCase()} a ${at(b).toLowerCase()}`; };
+type Preset = 'soon' | 'today' | 'tomorrow' | 'weekend' | 'custom';
+const presetLabels: Record<Preset, string> = { soon: 'Próximas 4 horas', today: 'Hoy', tomorrow: 'Mañana', weekend: 'Fin de semana', custom: 'Otro horario' };
+const dayAt = (offset: number, h: number, m: number) => { const d = new Date(); d.setDate(d.getDate() + offset); d.setHours(h, m, 0, 0); return d.getTime(); };
+const presets: Record<Exclude<Preset, 'custom'>, () => [number, number]> = {
+  soon: () => [Date.now() - 60000, Date.now() + 4 * 3600000],
+  today: () => [Date.now() - 60000, dayAt(0, 23, 59)],
+  tomorrow: () => [dayAt(1, 0, 0), dayAt(1, 23, 59)],
+  weekend: () => { const day = new Date().getDay(), toSaturday = (6 - day + 7) % 7; return day === 0 ? [Date.now() - 60000, dayAt(0, 23, 59)] : [toSaturday === 0 ? Date.now() - 60000 : dayAt(toSaturday, 0, 0), dayAt(toSaturday + 1, 23, 59)]; },
+};
 function CreateVisit({ onCreate, onClose }: { onCreate: (v: Visit) => void; onClose: () => void }) {
   const [guestName, setGuestName] = useState(''), [plate, setPlate] = useState('');
-  const [start, setStart] = useState(() => localDate(Date.now() - 60000)), [end, setEnd] = useState(() => localDate(Date.now() + 4 * 3600000));
+  const [preset, setPreset] = useState<Preset>('soon'), [start, setStart] = useState(() => localDate(presets.soon()[0])), [end, setEnd] = useState(() => localDate(presets.soon()[1]));
+  const choose = (p: Preset) => { setPreset(p); if (p !== 'custom') { const [a, b] = presets[p](); setStart(localDate(a)); setEnd(localDate(b)); } };
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const request = useRef<{ fingerprint: string; key: string } | null>(null);
   async function submit(e: FormEvent) {
@@ -56,7 +70,7 @@ function CreateVisit({ onCreate, onClose }: { onCreate: (v: Visit) => void; onCl
       onCreate(await api<Visit>('/visits', 'POST', { ...body, requestKey: request.current!.key }));
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
-  return <Sheet title="Invitar visita" onClose={() => { if (!busy) onClose(); }}><form onSubmit={e => void submit(e)}><label>Nombre y apellido<input required minLength={2} maxLength={100} value={guestName} onChange={e => setGuestName(e.target.value)} autoComplete="off" /></label><label>Patente · opcional<input maxLength={16} value={plate} onChange={e => setPlate(e.target.value.toUpperCase())} /></label><label>Puede ingresar desde<input type="datetime-local" required value={start} onChange={e => setStart(e.target.value)} /></label><label>Hasta<input type="datetime-local" required value={end} onChange={e => setEnd(e.target.value)} /></label><p className="muted">Un ingreso. Compartís el pase después de crearlo.</p>{error && <p className="error-text" role="alert">{error}</p>}<button className="button primary full" disabled={busy}>{busy ? 'Creando…' : 'Crear pase'}<Plus size={18} /></button></form></Sheet>;
+  return <Sheet title="Invitar visita" onClose={() => { if (!busy) onClose(); }}><form onSubmit={e => void submit(e)}><label>Nombre y apellido<input required minLength={2} maxLength={100} value={guestName} onChange={e => setGuestName(e.target.value)} autoComplete="off" /></label><label>Patente · opcional<input maxLength={16} value={plate} onChange={e => setPlate(e.target.value.toUpperCase())} /></label><fieldset className="visit-presets"><legend>¿Cuándo viene?</legend>{(Object.keys(presetLabels) as Preset[]).map(p => <label key={p} className={`preset-chip ${preset === p ? 'chosen' : ''}`}><input type="radio" name="visit-window" checked={preset === p} onChange={() => choose(p)} />{presetLabels[p]}</label>)}</fieldset>{preset === 'custom' ? <><label>Puede ingresar desde<input type="datetime-local" required value={start} onChange={e => setStart(e.target.value)} /></label><label>Hasta<input type="datetime-local" required value={end} onChange={e => setEnd(e.target.value)} /></label></> : <p className="visit-window" role="status">Puede entrar {span(new Date(start).toISOString(), new Date(end).toISOString())}</p>}<p className="muted">Un ingreso. Compartís el pase después de crearlo.</p>{error && <p className="error-text" role="alert">{error}</p>}<button className="button primary full" disabled={busy}>{busy ? 'Creando…' : 'Crear pase'}<Plus size={18} /></button></form></Sheet>;
 }
 
 function VisitDetail({ visit: v, user, onClose, onChanged }: { visit: Visit; user: Member; onClose: () => void; onChanged: (v: Visit) => void }) {
@@ -97,7 +111,7 @@ function VisitDetail({ visit: v, user, onClose, onChanged }: { visit: Visit; use
   </Sheet>;
 }
 
-export function VisitsPanel({ user, onUpdated, scanToken, onScanHandled }: { user: Member; onUpdated: () => Promise<void>; scanToken?: string | null; onScanHandled?: () => void }) {
+export function VisitsPanel({ user, onUpdated, scanToken, onScanHandled, onWalkIn }: { user: Member; onUpdated: () => Promise<void>; scanToken?: string | null; onScanHandled?: () => void; onWalkIn?: () => void }) {
   const [filter, setFilter] = useState('pending'), [query, setQuery] = useState(''), [page, setPage] = useState<VisitPage>({ items: [], nextCursor: null });
   const [selected, setSelected] = useState<Visit | null>(null), selectedId = useRef<string | null>(null);
   const [creating, setCreating] = useState(false), [scanning, setScanning] = useState(false), [error, setError] = useState(''), [busy, setBusy] = useState(false);
@@ -146,12 +160,13 @@ export function VisitsPanel({ user, onUpdated, scanToken, onScanHandled }: { use
     catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   return <section className="visits-panel"><div className="section-heading visits-heading"><h1>{operator ? 'Portería · Visitas' : 'Mis visitas'}</h1>{!operator && <button className="button primary" onClick={() => setCreating(true)}><Plus size={18} />Invitar</button>}</div>
+    {operator && onWalkIn && <button className="button subtle full walk-in" onClick={onWalkIn}><DoorOpen size={20} />Llegó alguien sin pase</button>}
     {operator && <div className="visit-scan-actions"><button className="button primary" disabled={busy} onClick={() => setScanning(true)}><Camera size={20} />Escanear QR</button><label className="qr-upload button subtle">Leer imagen QR<input type="file" accept="image/*" disabled={busy} onChange={async e => { const file = e.target.files?.[0]; if (!file) return; try { if (file.size > 10 * 1024 * 1024) throw new Error('Imagen demasiado grande.'); const result = await QrScanner.scanImage(file, { returnDetailedScanResult: true }); scan(result.data); } catch { setError('No se pudo leer el QR de esa imagen. Buscá la visita manualmente.'); } e.target.value = ''; }} /></label></div>}
     <label className="visit-search"><Search size={18} /><input placeholder="Nombre, patente o casa" aria-label="Buscar visitas" maxLength={80} value={query} onChange={e => setQuery(e.target.value)} /></label>
     <div className="visit-filters" aria-label="Filtrar visitas">{[['pending','Pendientes'],['inside','Dentro'],['history','Historial']].map(([value,label]) => <button key={value} className={filter === value ? 'selected' : ''} aria-pressed={filter === value} onClick={() => setFilter(value!)}>{label}</button>)}</div>
     {error && <p className="notice compact" role="status">{error}<button className="icon-button" aria-label="Cerrar mensaje" onClick={() => setError('')}><X size={17} /></button></p>}
     {busy && <p className="muted">Consultando…</p>}
-    <div className="surface visit-list">{page.items.map(v => <button key={v.id} className="visit-row" onClick={() => select(v)}><span><strong>{v.guestName}</strong><small>Casa {v.house}{v.plate ? ` · ${v.plate}` : ''}</small><small>{when(v.startsAt)}</small></span><span className={`visit-state ${v.state}`}>{visitStateLabels[v.state]}</span></button>)}{!page.items.length && <p className="empty-state">Sin visitas en esta lista.</p>}</div>
+    <div className="surface visit-list">{page.items.map(v => <button key={v.id} className="visit-row" onClick={() => select(v)}><span><strong>{v.guestName}</strong><small>Casa {v.house}{v.plate ? ` · ${v.plate}` : ''}</small><small>{when(v.startsAt)}</small></span><span className={`visit-state ${v.state}`}>{visitStateLabels[v.state]}</span></button>)}{!page.items.length && <p className="empty-state">{operator ? 'Sin visitas en esta lista.' : filter === 'pending' ? 'No tenés visitas anunciadas. Tocá Invitar para crear un pase QR.' : 'Sin visitas en esta lista.'}</p>}</div>
     {page.nextCursor && <button className="button subtle full" disabled={busy} onClick={() => void more()}>Ver más</button>}
     {creating && <CreateVisit onClose={() => setCreating(false)} onCreate={v => { setCreating(false); select(v); void load(); void onUpdated(); }} />}
     {scanning && <CameraScanner onClose={() => setScanning(false)} onCode={scan} />}

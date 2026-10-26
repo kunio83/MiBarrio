@@ -34,7 +34,7 @@ try {
   }
   async function login(id: string) {
     const r = await context.request.post(`${base}/api/demo-login`, { headers: { 'X-MiBarrio': '1' }, data: { id: `demo-${id}` } }); assert(r.ok());
-    await page.goto(`${base}/app`); await page.getByRole('button', { name: 'Pánico: pedir ayuda a todo el barrio' }).waitFor();
+    await page.goto(`${base}/app`); await page.getByRole('button', { name: /^Pánico: mantené apretado/ }).waitFor();
   }
   async function tab(name: string) {
     try { await page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('button', { name: new RegExp(name) }).click({ timeout: 5000 }); }
@@ -50,11 +50,13 @@ try {
     const guestPage = await guest.newPage();
     await guestPage.goto(`${base}/?invitation=${invite.token}`); await guestPage.getByRole('heading', { name: 'Sumate a tu comunidad' }).waitFor(); await guestPage.getByText('Lucía · ejemplo', { exact: false }).waitFor(); await shot('registro', guestPage);
     await login('maria'); await shot('inicio');
-    await page.getByRole('button', { name: 'Pánico: pedir ayuda a todo el barrio' }).click();
-    await page.getByRole('dialog').getByLabel('Mensaje opcional').fill('Necesito ayuda en casa. Ejemplo del tutorial.'); await shot('panico');
-    await page.getByRole('dialog').getByLabel('Seguir ubicación', { exact: false }).check(); await shot('gps');
-    await page.getByRole('button', { name: 'Confirmar pánico · prueba' }).click();
+    // Panic is held for 2 seconds; the silent option and 911 sit right under the button.
+    await page.locator('.silent-toggle').scrollIntoViewIfNeeded(); await shot('panico');
+    await page.locator('.home-911').evaluate(el => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 300)); await shot('llamar-911');
+    await page.getByRole('checkbox', { name: 'Pánico silencioso en este celular' }).uncheck();
+    await page.getByRole('button', { name: /^Pánico: mantené apretado/ }).click({ delay: 2300 });
     await page.getByRole('heading', { name: 'Pánico comunitario', exact: true }).waitFor();
+    page.once('dialog', dialog => void dialog.accept()); await page.getByRole('button', { name: 'Seguir 1 hora', exact: true }).click();
     await page.getByRole('button', { name: 'Dejar de compartir' }).waitFor();
     await page.locator('.person-location-pin').waitFor();
     await page.locator('.incident-location-map .leaflet-tile-loaded').first().waitFor({ timeout: 15000 });
@@ -65,18 +67,19 @@ try {
     page.once('dialog', dialog => void dialog.accept());
     await page.getByRole('button', { name: 'Marcar resuelto', exact: true }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await page.getByRole('checkbox', { name: 'Pánico silencioso en este celular' }).check();
     await tab('Cuenta'); await page.getByRole('heading', { name: 'Mi cuenta' }).waitFor(); await shot('cuenta');
     await page.getByRole('button', { name: 'Notificaciones', exact: true }).click(); await page.getByRole('heading', { name: 'Notificaciones', exact: true }).waitFor(); await shot('notificaciones'); await tab('Cuenta');
     await page.getByRole('button', { name: 'Vecinos y contactos' }).click(); await page.getByRole('heading', { name: 'Mis vecinos' }).waitFor(); await shot('vecinos'); await page.getByRole('button', { name: 'Editar contactos' }).click(); await shot('contactos');
     await page.getByRole('dialog').getByRole('button', { name: 'Cerrar', exact: true }).click();
     await tab('Inicio'); await page.getByRole('button', { name: 'Alerta privada' }).click();
-    await page.getByRole('dialog').getByLabel('Mensaje opcional').fill('¿Podés acercarte? Ejemplo del tutorial.'); await page.getByRole('dialog').getByLabel('Compartir ubicación', { exact: false }).uncheck(); await shot('alerta');
+    await page.getByRole('dialog').getByLabel('Mensaje opcional').fill('¿Podés acercarte? Ejemplo del tutorial.'); await page.getByRole('dialog').getByLabel('Seguir ubicación', { exact: false }).check(); await page.getByRole('dialog').getByLabel('Seguir ubicación', { exact: false }).scrollIntoViewIfNeeded(); await shot('gps'); await page.getByRole('dialog').getByLabel('Seguir ubicación', { exact: false }).uncheck(); await page.getByRole('dialog').getByLabel('Compartir ubicación', { exact: false }).uncheck(); await page.getByRole('dialog').locator('.reach-card').scrollIntoViewIfNeeded(); await shot('alerta');
     await page.getByRole('button', { name: /Enviar a \d+ contactos/ }).click(); await page.getByRole('heading', { name: 'Alerta privada', exact: true }).waitFor();
-    await page.getByRole('dialog').getByRole('button', { name: 'Cerrar', exact: true }).click(); await tab('Avisos'); await page.getByRole('heading', { name: 'Avisos', exact: true }).waitFor(); await shot('avisos');
-    await login('martin'); await tab('Avisos'); await page.getByRole('button', { name: /Alerta privada.*María/ }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Confirmar lectura' }).waitFor(); await shot('respuesta');
-    await page.getByRole('dialog').getByRole('button', { name: 'Confirmar lectura', exact: true }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Me ofrezco a ayudar' }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Ya no puedo ayudar' }).waitFor(); await shot('ayudar');
-    await page.getByRole('dialog').getByRole('button', { name: 'Ya no puedo ayudar' }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Me ofrezco a ayudar' }).waitFor();
+    await page.getByRole('dialog').getByRole('button', { name: 'Cerrar', exact: true }).click(); await tab('Alertas'); await page.getByRole('heading', { name: 'Alertas', exact: true }).waitFor(); await shot('avisos');
+    await login('martin'); await tab('Alertas'); await page.getByRole('button', { name: /Alerta privada.*María/ }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Me enteré' }).waitFor(); await shot('respuesta');
+    await page.getByRole('dialog').getByRole('button', { name: 'Me enteré', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Voy para allá' }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Ya no puedo ayudar' }).waitFor(); await shot('ayudar');
+    await page.getByRole('dialog').getByRole('button', { name: 'Ya no puedo ayudar' }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Voy para allá' }).waitFor();
     await page.getByRole('dialog').getByRole('button', { name: 'Cerrar', exact: true }).click();
     await tab('Cuenta'); await page.getByRole('button', { name: 'Notificaciones', exact: true }).click(); await page.getByRole('button', { name: 'Probar alarma visual y sonido', exact: true }).click();
     await page.getByText('PRUEBA DE ALARMA', { exact: true }).waitFor(); await shot('alarma'); await page.getByRole('button', { name: 'Terminar prueba', exact: true }).click();
@@ -85,12 +88,11 @@ try {
     await page.getByRole('button', { name: 'Crear pase', exact: true }).click(); await page.getByRole('button', { name: 'Compartir', exact: true }).waitFor(); await page.locator('.visit-qr').waitFor(); await shot('pase');
     const link = await page.getByLabel('Enlace del pase').inputValue();
     await guestPage.goto(link); await guestPage.locator('.visit-qr').waitFor(); await shot('invitado', guestPage);
-    await login('porteria'); await page.getByRole('button', { name: /Aviso al barrio/ }).click(); await page.getByRole('dialog').getByLabel('Mensaje opcional').fill('Se cortó la luz en el acceso. Ejemplo del tutorial.'); await shot('aviso-porteria'); await page.getByRole('dialog').getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await login('porteria'); await page.getByRole('button', { name: /Alarma al barrio/ }).click(); await page.getByRole('dialog').getByLabel('Mensaje opcional').fill('Se cortó la luz en el acceso. Ejemplo del tutorial.'); await shot('aviso-porteria'); await page.getByRole('dialog').getByRole('button', { name: 'Cerrar', exact: true }).click();
     await tab('Visitas'); await page.getByRole('button', { name: /Lucía · visita de ejemplo/ }).waitFor(); await shot('porteria');
     await page.getByRole('button', { name: /Lucía · visita de ejemplo/ }).click(); await page.getByRole('checkbox', { name: /Verifiqué la identidad/ }).check(); await shot('ingreso');
     await page.getByRole('button', { name: 'Confirmar ingreso' }).click(); await page.getByRole('button', { name: 'Registrar salida' }).waitFor(); await shot('salida');
     await page.getByRole('button', { name: 'Registrar salida' }).click(); await page.getByRole('dialog').getByText('Salida registrada', { exact: true }).waitFor();
-    await login('maria'); await tab('Cuenta'); await page.getByRole('button', { name: 'Mi sirena' }).click(); await page.getByRole('button', { name: 'Registrar equipo' }).waitFor(); await shot('sirena');
     await login('admin'); await tab('Cuenta'); await page.getByRole('button', { name: 'Barrio y casas' }).click(); await page.getByRole('heading', { name: 'Barrio y casas' }).waitFor(); await shot('casas');
     await page.getByRole('button', { name: 'Preparar casas 1 a 33' }).click(); await page.getByLabel('Casa a ubicar').selectOption('1');
     await page.getByRole('button', { name: 'Marcar casas en orden', exact: true }).click();
@@ -117,10 +119,13 @@ try {
     await tab('Cuenta'); await page.getByRole('button', { name: 'Administración', exact: true }).click(); await page.getByRole('button', { name: 'Crear invitación' }).click();
     await page.getByLabel('Nombre', { exact: true }).fill('Lucía · ejemplo'); await page.getByLabel('Casa o referencia').selectOption('12'); await shot('invitar-vecino');
     await page.getByRole('dialog').getByRole('button', { name: 'Cerrar', exact: true }).click();
-    await page.getByRole('button', { name: 'Restablecer PIN', exact: true }).first().click(); await page.getByLabel(/PIN nuevo para/).fill('4321');
+    // Each account opens its own sheet with house, PIN and access actions.
+    await page.getByRole('button', { name: /María Fernández/ }).click(); await page.getByRole('dialog').waitFor();
+    await page.getByRole('dialog').getByRole('button', { name: 'Restablecer PIN', exact: true }).click(); await page.getByLabel(/PIN nuevo para/).fill('4321');
     await page.getByLabel(/PIN nuevo para/).scrollIntoViewIfNeeded(); await shot('restablecer-pin');
-    await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
-    const houseSelect = page.getByLabel(/^Casa de /).first(); await houseSelect.selectOption({ index: 1 }); await page.getByRole('button', { name: 'Guardar casa' }).first().scrollIntoViewIfNeeded(); await shot('cambiar-casa');
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancelar', exact: true }).click();
+    const houseSelect = page.getByRole('dialog').getByLabel(/^Casa de /); await houseSelect.selectOption({ index: 1 }); await page.getByRole('dialog').getByRole('button', { name: 'Guardar casa' }).scrollIntoViewIfNeeded(); await shot('cambiar-casa');
+    await page.getByRole('dialog').getByRole('button', { name: 'Cerrar', exact: true }).click();
     await context.setOffline(true); await page.getByText('Sin conexión', { exact: true }).first().waitFor({ timeout: 20000 }); await page.evaluate(() => window.scrollTo(0, 0)); await shot('sin-conexion'); await context.setOffline(false);
     await page.goto(base + '/'); await page.locator('#instalar').scrollIntoViewIfNeeded(); await page.locator('#instalar').getByText(/Descargar APK ·/).waitFor({ timeout: 20000 }); await page.locator('#instalar').evaluate(el => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 70)); await shot('instalar-web');
     await guest.close();

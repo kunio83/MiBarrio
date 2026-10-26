@@ -29,10 +29,10 @@ Publish the server before the web/OTA when the client depends on new endpoints.
 
 ```
 pnpm check                                   # build + unit tests
-pnpm accessibility:check                     # WCAG on 11 screens
+pnpm accessibility:check                     # WCAG on 14 screens
 pnpm navigation:check                        # back button, sheets, alarm
 pnpm tutorial:captures                       # regenerates public/tutorial/*.png
-node --import tsx scripts/<news|enrollment|audio|emergency-call|visit-links>-check.mts
+node --import tsx scripts/<news|enrollment|audio|emergency-call|visit-links|silent-panic|pin>-check.mts
 ```
 
 Audio and photo checks need `FFMPEG_PATH=.artifacts/audio-tools/package/ffmpeg.exe`. Some tutorial images come from those checks and are copied from `.artifacts/` (mapping in DEPLOY.md, «Interfaz 24»). Android install steps use `scripts/install-illustrations.mts` (labeled illustrations).

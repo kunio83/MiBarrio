@@ -31,7 +31,7 @@ async function request(path: string, data?: unknown) {
 async function login(id: string) {
   await request('/demo-login', { id: `demo-${id}` });
   await page.goto(base + '/app');
-  await page.getByRole('button', { name: 'Pánico: pedir ayuda a todo el barrio' }).waitFor();
+  await page.getByRole('button', { name: /^Pánico: mantené apretado/ }).waitFor();
 }
 async function tab(name: string) { await page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('button', { name: new RegExp(name) }).click(); }
 async function audit(name: string) {
@@ -70,8 +70,10 @@ try {
   assert.equal(await page.getByLabel('PIN de acceso').getAttribute('type'), 'text');
   await page.getByRole('button', { name: 'Ocultar PIN', exact: true }).click();
   assert.equal(await page.getByLabel('PIN de acceso').getAttribute('type'), 'password');
+  // The demo server has no email provider: the login points to administration instead of offering the code.
+  assert.equal(await page.getByRole('button', { name: 'Olvidé mi PIN' }).count(), 0);
   await login('maria'); await audit('inicio'); await reflow('inicio');
-  assert.ok(await page.getByText('Conectado', { exact: true }).isVisible());
+  assert.equal(await page.getByText('Sin conexión', { exact: true }).count(), 0, 'la barra no muestra estado cuando hay conexión');
   await page.getByRole('button', { name: 'Alerta privada' }).click();
   assert.ok(await page.getByRole('dialog').getAttribute('aria-labelledby'));
   // An accidental tap outside the sheet must not discard an in-progress alert.
@@ -90,15 +92,20 @@ try {
   await audit('panico-recibido'); await reflow('panico-recibido');
   await page.getByRole('alert').getByRole('button', { name: 'Ver aviso', exact: true }).click();
   await page.getByRole('dialog').waitFor(); await audit('detalle-aviso'); await reflow('detalle-aviso');
-  await page.getByRole('dialog').getByRole('button', { name: 'Confirmar lectura', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Me enteré', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Cerrar', exact: true }).click();
-  await tab('Avisos'); await audit('avisos'); await reflow('avisos');
+  await tab('Alertas'); await audit('alertas'); await reflow('alertas');
+  await tab('Novedades'); await page.getByRole('heading', { name: 'Novedades', exact: true }).waitFor(); await audit('novedades'); await reflow('novedades');
   await login('admin'); await tab('Cuenta'); await page.getByRole('button', { name: 'Barrio y casas', exact: true }).click();
   await page.getByRole('heading', { name: 'Barrio y casas' }).waitFor(); await audit('casas'); await reflow('casas');
+  await tab('Cuenta'); await page.getByRole('button', { name: 'Administración', exact: true }).click(); await page.getByRole('heading', { name: 'Administración', exact: true }).waitFor();
+  await audit('cuentas'); await reflow('cuentas');
+  await page.getByRole('button', { name: /María Fernández/ }).click(); await page.getByRole('dialog').waitFor(); await audit('ficha-cuenta'); await reflow('ficha-cuenta');
+  await page.getByRole('dialog').getByRole('button', { name: 'Cerrar', exact: true }).click();
   assert.deepEqual(errors, []);
   const failures = report.filter(r => (r.violations as unknown[]).length);
   assert.equal(failures.length, 0, `${failures.length} pantallas tienen hallazgos WCAG. Ver .artifacts/accessibility/report.json.`);
-  console.log('Accesibilidad: 11 pantallas sin hallazgos automáticos WCAG 2.1 A/AA, reflujo a 320/390/768px y texto al 200%.');
+  console.log('Accesibilidad: 14 pantallas sin hallazgos automáticos WCAG 2.1 A/AA, reflujo a 320/390/768px y texto al 200%.');
 } finally {
   await browser.close(); server.closeAllConnections(); await new Promise<void>(done => server.close(() => done())); store.close();
 }

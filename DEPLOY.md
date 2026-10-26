@@ -235,7 +235,7 @@ Publicación local mientras dure la cuota de artifacts: `node scripts/publish-lo
 
 `src/ui.css` se carga último y define el sistema visual: texto base grande, una idea por tarjeta y colores con significado fijo (rojo pánico, ámbar alerta privada, violeta mi casa, azul información y ubicación, verde resuelto o confirmado). Las tarjetas usan las clases `action-tile`, `info-card`, `toggle-tile`, `stat-tile`, `menu-link` e `incident-row` con un `tone-*`. Las aclaraciones largas se acortaron o pasaron a desplegables («¿No te llegan los avisos?», «Quiénes recibieron e historial»). El botón principal de cada hoja queda fijo abajo.
 
-Las pruebas de navegador que suben audio o fotos necesitan ffmpeg. En esta PC no está en el PATH: usar `FFMPEG_PATH=.artifacts/audio-tools/package/ffmpeg.exe`. Las capturas de los tutoriales salen de `pnpm tutorial:captures` y además de `audio-check`, `news-check`, `enrollment-check` y `emergency-call-check`, que guardan en `.artifacts/` y se copian a `public/tutorial/` (owner→audio-enviar, recipient→audio-escuchar, confirmacion→llamar-911, porteria-*→novedad-porteria-*, register→registro-barrio, approve→aprobar-altas, house-alert→mi-casa, house-detail→casa-detalle).
+Las pruebas de navegador que suben audio o fotos necesitan ffmpeg. En esta PC no está en el PATH: usar `FFMPEG_PATH=.artifacts/audio-tools/package/ffmpeg.exe`. Las capturas de los tutoriales salen de `pnpm tutorial:captures` y además de `audio-check`, `news-check` y `enrollment-check`, que guardan en `.artifacts/` y se copian a `public/tutorial/` (owner→audio-enviar, recipient→audio-escuchar, porteria-*→novedad-porteria-*, sin-pase-* y barrio-*/problema-* con el mismo nombre, register→registro-barrio, approve→aprobar-altas, house-alert→mi-casa, house-detail→casa-detalle).
 
 
 ### Aplicación automática de mejoras (interfaz 26)
@@ -246,6 +246,24 @@ Además del arranque en frío, `src/ota.ts` aplica el paquete descargado cuando 
 ### Navegación y botón atrás (interfaz 27)
 
 Las pantallas forman una pila con Inicio abajo (`stack` en `MemberApp`). Las cuatro pestañas inferiores reemplazan la pila; las demás pantallas se apilan sobre la de origen, y la barra superior dice adónde vuelve («← Cuenta», «← Avisos»). Una sola regla, `goBack`, atiende la barra, el botón atrás de Android (`@capacitor/app` `backButton`) y el gesto atrás del navegador o iPhone (una entrada de historial de guarda mientras no se está en Inicio): primero cierra la hoja abierta, después vuelve a la pantalla anterior y, en Inicio, minimiza la app en Android para que sigan llegando las alarmas. Una alarma entrante no es una hoja: atrás nunca la descarta. Los `popstate` sintéticos de enlaces y notificaciones se ignoran (`isTrusted`). Prueba: `pnpm navigation:check`.
+
+### Revisión UX de lanzamiento (interfaz 34, 26/10/2026)
+
+Cambios de procesos, pensados para vecinos mayores y para que la administración no dependa de una sola persona:
+
+- **Pánico manteniendo apretado 2 segundos** (`src/PanicButton.tsx`). Ya no hay hoja de confirmación: un anillo blanco se llena dentro del botón y, si se suelta antes, no se envía nada. El aviso sale con ubicación (salvo portería). Mensaje, audio y seguimiento se agregan después desde Ver aviso. «Pánico silencioso en este celular» y **Llamar al 911** quedan en Inicio, debajo del botón.
+- **Quien recibe ve primero dónde ir**: tarjeta con la casa y **Cómo llegar** (Google Maps con ruta a la ubicación compartida o a la casa). Los botones se llaman **Me enteré** y **Voy para allá**.
+- **Olvidé mi PIN** (`server/pin.ts`): código de 6 números por correo (Brevo), vence en 15 minutos, 5 intentos, un correo cada 2 minutos y 5 por día; la respuesta no revela si el correo existe. Al confirmar entra directo y conserva las sesiones de otros celulares. **Cuenta → Cambiar mi PIN** pide el actual. `/api/status` informa `pinResetReady`; sin correo configurado, el login sigue derivando a administración.
+- **Visita sin pase**: portería toca **Llegó alguien sin pase** (Inicio o Visitas), elige la casa y escribe quién llegó. Es una novedad «Visita esperando»; la casa responde **Dejar pasar** o **No lo conozco** (`POST /api/neighborhood-notices/:id/answer`, tabla `notice_answers`). La primera respuesta queda; portería recibe una notificación y ve la respuesta con nombre y hora.
+- **Nombres**: la pestaña Avisos pasó a **Alertas** (solo emergencias). La alarma de portería se llama **Alarma al barrio** y es roja. Novedades queda para lo que no suena.
+- **Novedades**: secciones en una fila con su propio número sin leer (`unreadByKind` en bootstrap), sin botón Actualizar (refresca sola), los avisos del barrio no muestran «Pendiente», y el título de un reporte es opcional (se usa el tipo).
+- **Fechas**: un solo formato (`src/time.ts`): «Recién», «Hace 5 min», «Hoy 14:32», «Ayer 09:05», «26/10 14:32», siempre en 24 horas.
+- **Visitas**: horarios con un toque (Próximas 4 horas, Hoy, Mañana, Fin de semana) y Otro horario para fechas exactas.
+- **Cuenta**: Cambiar mi PIN, Ayuda y tutoriales, Cerrar sesión pide confirmación, y Mi sirena se oculta hasta que el hardware exista (`hardwareReady`). La barra de arriba solo muestra el estado cuando no hay conexión.
+- **Administración**: las cuentas se agrupan por casa con buscador; casa, PIN, Dar de baja y Borrar cuenta están dentro de la ficha de cada persona. El grupo de Cuenta se llama «Gestión de MiBarrio».
+- **Alta y web**: el alta dice «Sumate a Laguna Azul 2» y aclara si entra al instante. La portada se acortó a tres pasos para empezar y seis funciones.
+
+Verificación: `pnpm test` (113), `scripts/silent-panic-check.mts` (mantener 2 s, toque corto no envía, silencio, Cómo llegar), `scripts/pin-check.mts` (Olvidé mi PIN con correo simulado y Cambiar mi PIN), `scripts/news-check.mts` (incluye visita sin pase), `pnpm accessibility:check` (14 pantallas) y `pnpm tutorial:captures`.
 
 ## Copias de seguridad (backup)
 
