@@ -4,6 +4,7 @@ import { chromium } from 'playwright-core';
 import express from 'express';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
+import { mkdirSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { Store } from '../server/store.js';
 import { createApp } from '../server/app.js';
@@ -27,6 +28,7 @@ try {
   await page.getByLabel('Código del correo').waitFor(); assert.equal(mails.length, 1);
   const code = /(\d{6})/.exec(mails[0].text)![1];
   await page.getByLabel('Código del correo').fill(code); await page.getByLabel('Tu PIN nuevo').fill('4321'); await scan();
+  mkdirSync('.artifacts/pin', { recursive: true }); await page.screenshot({ path: '.artifacts/pin/olvide-pin.png' });
   await page.getByRole('button', { name: 'Guardar y entrar' }).click();
   await page.getByRole('heading', { name: /Hola, María/ }).waitFor();
   // Change it again from Cuenta.

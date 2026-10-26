@@ -330,6 +330,8 @@ Fuente única: `roleColumns` y `roleRows` en `src/tutorials.ts`, que también se
 | Atender problemas (cambiar su estado) | — | — | Sí | Sí |
 | Ver quién reportó un problema | Nombre | Nombre | Solo la casa | Nombre |
 | Aprobar altas, invitar y dar de baja | — | — | — | Sí |
+| Preguntarle a una casa por alguien sin pase | — | Sí | — | — |
+| Responder Dejar pasar o No lo conozco | Sí | — | — | — |
 | Restablecer PIN y editar casas | — | — | — | Sí |
 | Leer alertas privadas de otros | — | — | — | — |
 

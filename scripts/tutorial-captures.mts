@@ -116,7 +116,8 @@ try {
     page.once('dialog', dialog => void dialog.accept());
     await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
     assert.deepEqual((await (await context.request.get(`${base}/api/bootstrap`)).json()).houses, draft.houses);
-    await tab('Cuenta'); await page.getByRole('button', { name: 'Administración', exact: true }).click(); await page.getByRole('button', { name: 'Crear invitación' }).click();
+    await tab('Cuenta'); await page.getByRole('button', { name: 'Administración', exact: true }).click(); await page.getByRole('heading', { name: 'Administración', exact: true }).waitFor(); await shot('admin-copias');
+    await page.getByRole('button', { name: 'Crear invitación' }).click();
     await page.getByLabel('Nombre', { exact: true }).fill('Lucía · ejemplo'); await page.getByLabel('Casa o referencia').selectOption('12'); await shot('invitar-vecino');
     await page.getByRole('dialog').getByRole('button', { name: 'Cerrar', exact: true }).click();
     // Each account opens its own sheet with house, PIN and access actions.
