@@ -59,6 +59,11 @@ export function registerNotices(app:Express,store:Store,user:(r:Request)=>Member
  store.transaction(()=>{if(store.get('SELECT notice_id FROM notice_answers WHERE notice_id=?',id))fail(409,'Alguien de tu casa ya respondió.');store.run('INSERT INTO notice_answers VALUES (?,?,?,?)',id,u.id,answer,now());store.run('INSERT OR IGNORE INTO notice_reads VALUES (?,?,?)',id,u.id,now());store.audit(u.id,'notice_answer_'+answer,id);
  for(const m of store.all("SELECT id FROM members WHERE active=1 AND (id=? OR role='porter')",String(row.author_id)))store.notify('notice',id,String(m.id),'answer:'+answer);});
  res.json({ok:true});});
+ // Administration removes a notice for good (a test, a mistake): with its photo, recipients, reads, answers and pending pushes.
+ // Archive or resolve keeps the record; delete is only for things that should never have existed.
+ app.delete('/api/neighborhood-notices/:id',(req,res)=>{const{u,id}=access(req);if(u.role!=='admin')fail(403,'Solo la administración de MiBarrio puede eliminar novedades.');
+ store.transaction(()=>{store.run("DELETE FROM push_deliveries WHERE event_id IN (SELECT id FROM push_events WHERE subject_type='notice' AND subject_id=?)",id);store.run("DELETE FROM push_events WHERE subject_type='notice' AND subject_id=?",id);
+ for(const table of ['notice_answers','notice_reads','notice_recipients'])store.run(`DELETE FROM ${table} WHERE notice_id=?`,id);store.run('DELETE FROM neighborhood_notices WHERE id=?',id);store.audit(u.id,'notice_deleted',id);});res.json({ok:true});});
  app.patch('/api/neighborhood-notices/:id',(req,res)=>{
  const{u,id,row}=access(req);if(!canUpdateNotice(u,String(row.kind)))fail(403,row.kind==='report'?'Solo la administración del barrio puede actualizar un problema.':'No podés actualizar el estado de esta novedad.');
  const{status}=z.object({status:z.enum(['pending','doing','resolved','archived'])}).strict().parse(req.body);if(row.kind!=='report'&&status==='doing')fail(422,'Este estado corresponde a problemas.');

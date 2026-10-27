@@ -333,6 +333,7 @@ Fuente única: `roleColumns` y `roleRows` en `src/tutorials.ts`, que también se
 | Preguntarle a una casa por alguien sin pase | — | Sí | — | — |
 | Responder Dejar pasar o No lo conozco | Sí | — | — | — |
 | Restablecer PIN y editar casas | — | — | — | Sí |
+| Eliminar novedades y problemas | — | — | — | Sí |
 | Leer alertas privadas de otros | — | — | — | — |
 
 «Administración» es el dueño de MiBarrio (único administrador). «Administración del barrio» es la empresa administradora: rol `manager`.
