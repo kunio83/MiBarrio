@@ -265,6 +265,12 @@ Cambios de procesos, pensados para vecinos mayores y para que la administración
 
 Verificación: `pnpm test` (113), `scripts/silent-panic-check.mts` (mantener 2 s, toque corto no envía, silencio, Cómo llegar), `scripts/pin-check.mts` (Olvidé mi PIN con correo simulado y Cambiar mi PIN), `scripts/news-check.mts` (incluye visita sin pase), `pnpm accessibility:check` (14 pantallas) y `pnpm tutorial:captures`.
 
+### Pase de visita con el QR en la vista previa de WhatsApp (02/11/2026)
+
+El vecino comparte `https://<servidor>/pase/<token>` en lugar de `/#visita=<token>` (los links viejos siguen funcionando). Para esa ruta el servidor (`server/pass-preview.ts`) agrega al HTML etiquetas Open Graph y `og:image` apunta a `/pase/<token>/qr.png`, un PNG apaisado de 1200×630 con el QR del pase, generado sin dependencias nuevas. WhatsApp arma la tarjeta del link con esa imagen: llegan el link y el QR en un solo mensaje, sin APK nuevo. La imagen es el mismo QR que escanea portería (`scripts/visit-links-check.mts` la lee con «Leer imagen QR»).
+
+Privacidad: la vista previa no muestra el nombre de la visita, solo «Pase de visita · <barrio>» y el horario. Un link desconocido, cancelado o vencido muestra una vista genérica sin imagen y el PNG responde 404. Las respuestas llevan `noindex` y `Referrer-Policy: no-referrer`. MiBarrio no registra las URL, pero el token ahora viaja en la ruta: los registros HTTP de Railway pueden mostrarlo (solo los ve el dueño del proyecto). La vista previa la genera el celular de quien comparte; si tarda o no aparece, el link funciona igual.
+
 ## Copias de seguridad (backup)
 
 Railway Hobby no permite crear backups del volumen (piden el plan Pro), así que las copias se guardan **fuera de Railway, en la VPS** del dueño (alias SSH `padelgo-vps`).

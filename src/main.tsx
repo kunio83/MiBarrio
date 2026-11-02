@@ -35,7 +35,7 @@ function Entry() {
   React.useEffect(() => { if (pagesMode) return; let disposed = false, cleanup: (() => void) | undefined; void setupWebWorker().catch(() => {}); void nativePushListeners().then(fn => { if (disposed) fn(); else cleanup = fn; }).catch(() => {}); return () => { disposed = true; cleanup?.(); }; }, []);
   const [url, setUrl] = React.useState(() => new URL(location.href));
   React.useEffect(() => { const update = () => setUrl(new URL(location.href)); window.addEventListener('hashchange', update); window.addEventListener('popstate', update); return () => { window.removeEventListener('hashchange', update); window.removeEventListener('popstate', update); }; }, []);
-  const privateRoute = !pagesMode && (Capacitor.isNativePlatform() || /^\/app\/?$/.test(url.pathname) || url.searchParams.has('invitation') || new URLSearchParams(url.hash.slice(1)).has('visita'));
+  const privateRoute = !pagesMode && (Capacitor.isNativePlatform() || /^\/app\/?$/.test(url.pathname) || url.searchParams.has('invitation') || new URLSearchParams(url.hash.slice(1)).has('visita') || /^\/pase\/[A-Za-z0-9_-]{43}\/?$/.test(url.pathname));
   return privateRoute ? <React.Suspense fallback={<div className="loading"><p>Abriendo MiBarrio…</p></div>}><App /></React.Suspense> : <PublicSite />;
 }
 async function start() {

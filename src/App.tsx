@@ -105,7 +105,8 @@ export function App() {
   useEffect(() => { void otaAppReady().catch(() => {}); }, []);
   const readEnrollment = () => new URLSearchParams(location.hash.slice(1)).get('alta');
   const [enrollment, setEnrollment] = useState(readEnrollment);
-  const readPass = () => new URLSearchParams(location.hash.slice(1)).get('visita');
+  // Guest links are /pase/<token> (so WhatsApp can preview the QR); older ones used /#visita=<token>.
+  const readPass = () => /^\/pase\/([A-Za-z0-9_-]{43})\/?$/.exec(location.pathname)?.[1] ?? new URLSearchParams(location.hash.slice(1)).get('visita');
   const [token, setToken] = useState(readPass);
   const readScan = () => visitToken(new URLSearchParams(location.hash.slice(1)).get('pase') ?? '');
   const [scanToken, setScanToken] = useState(readScan);

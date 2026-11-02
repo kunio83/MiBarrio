@@ -83,11 +83,11 @@ function VisitDetail({ visit: v, user, onClose, onChanged }: { visit: Visit; use
     else setToken('');
     return () => { alive = false; };
   }, [v.id, owner, usable]);
-  const url = token ? `${applicationOrigin()}/#visita=${token}` : '';
+  const url = token ? `${applicationOrigin()}/pase/${token}` : '';
   async function share() {
     setError('');
     try {
-      const options = { title: 'Pase de visita · MiBarrio', text: 'Abrí este enlace para mostrar tu QR en portería.', url, dialogTitle: 'Compartir pase' };
+      const options = { title: 'Pase de visita · MiBarrio', text: 'Tu pase para entrar al barrio. Mostrá el QR en portería:', url, dialogTitle: 'Compartir pase' };
       if (Capacitor.isNativePlatform()) await Share.share(options);
       else if (navigator.share) await navigator.share(options);
       else setError('Usá «Copiar enlace» para compartir el pase.');

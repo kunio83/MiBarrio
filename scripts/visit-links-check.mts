@@ -20,6 +20,8 @@ try {
   const visit = await post('/visits', { guestName: 'Invitada de prueba de enlaces', startsAt: new Date(Date.now() - 60000).toISOString(), endsAt: new Date(Date.now() + 3600000).toISOString(), requestKey: randomUUID() });
   const response = await context.request.get(`${base}/api/visits/${visit.id}/pass`); const { token } = await response.json();
   const link = visitLink(token, base);
+  // New guest links (/pase/<token>) and the old ones (/#visita=<token>) both open the pass.
+  await page.goto(`${base}/pase/${token}`); await page.locator('.visit-qr').waitFor();
   await page.goto(`${base}/#visita=${token}`); await page.locator('.visit-qr').waitFor();
   const image = await page.locator('.visit-qr').getAttribute('src'); assert(image?.startsWith('data:image/png;base64,'));
   await post('/logout', {}); await page.goto(link);
@@ -32,6 +34,11 @@ try {
   await page.getByRole('dialog').getByRole('button', { name: 'Cerrar', exact: true }).click();
   await page.locator('input[type=file]').setInputFiles({ name: 'pase.png', mimeType: 'image/png', buffer: Buffer.from(image.split(',')[1], 'base64') });
   await page.getByRole('dialog').getByRole('heading', { name: visit.guestName }).waitFor();
+  // The WhatsApp preview image is a real, scannable QR: portería reads it like the pass itself.
+  await page.getByRole('dialog').getByRole('button', { name: 'Cerrar', exact: true }).click();
+  const preview = await context.request.get(`${base}/pase/${token}/qr.png`); assert(preview.ok());
+  await page.locator('input[type=file]').setInputFiles({ name: 'vista-previa.png', mimeType: 'image/png', buffer: await preview.body() });
+  await page.getByRole('dialog').getByRole('heading', { name: visit.guestName }).waitFor();
   assert.equal(store.visit(visit.id).state, 'authorized');
   await page.getByRole('checkbox', { name: 'Verifiqué la identidad de quien llegó' }).check(); await enter.click();
   await page.getByText('Dentro del barrio', { exact: true }).first().waitFor(); assert.equal(store.visit(visit.id).state, 'inside');
@@ -42,5 +49,5 @@ try {
   await post('/logout', {}); await post('/demo-login', { id: 'demo-clara' }); await page.reload(); await page.goto(link);
   await page.getByText('Solo portería puede registrar el ingreso.', { exact: true }).waitFor(); assert.equal(await page.getByRole('button', { name: 'Confirmar ingreso' }).count(), 0);
   assert.deepEqual(errors, []);
-  console.log('QR HTTPS verificado: login conserva el pase, lectura real de imagen, permisos por rol, confirmación obligatoria y sin duplicar ingresos.');
+  console.log('QR HTTPS verificado: enlace /pase con vista previa escaneable, login conserva el pase, lectura real de imagen, permisos por rol, confirmación obligatoria y sin duplicar ingresos.');
 } finally { await browser.close(); server.closeAllConnections(); await new Promise<void>(done => server.close(() => done())); store.close(); }

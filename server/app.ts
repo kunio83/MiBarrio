@@ -6,6 +6,7 @@ import type { EmailSender } from './email-provider.js';
 import { Store, now, passwordHash, passwordMatches, tokenHash, SESSION_DAYS } from './store.js';
 import type { Member, Position } from '../shared/types.js';
 import { registerVisits } from './visits.js';
+import { registerPassPreview } from './pass-preview.js';
 import { registerNotifications, type Notifications } from './notifications.js';
 import { registerEmailNotifications, type EmailNotifications } from './email-notifications.js';
 import { registerReleases } from './releases.js';
@@ -81,6 +82,7 @@ export function createApp(store: Store, options: { demo?: boolean; name?: string
     });
   });
   registerVisits(app, store, user, fail, options.publicOrigin);
+  registerPassPreview(app, store, options.publicOrigin);
   registerNotifications(app, store, options.notifications, user, fail, cookie);
   registerEmailNotifications(app, store, user);
   const access = (req: Request) => { const u = user(req); const id = String(req.params.id); if (!store.canRead(id, u)) fail(404, 'Incidente no disponible.'); return { u, id, incident: store.incident(id) }; };
